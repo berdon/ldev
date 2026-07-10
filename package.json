@@ -1,0 +1,19 @@
+{
+  "name": "ldev",
+  "version": "0.1.0",
+  "description": "Local development environment manager with Traefik-backed routing, port reservations, REST, CLI, and MCP control surfaces.",
+  "type": "commonjs",
+  "license": "MIT",
+  "bin": {
+    "ldev": "bin/ldev",
+    "ldev-mcp": "bin/ldev-mcp"
+  },
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/server.js",
+    "mcp": "node src/mcp-server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
