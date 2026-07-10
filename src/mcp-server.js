@@ -35,6 +35,21 @@ const TOOLS = [
     }
   },
   {
+    name: "ldev_update_thing",
+    description: "Update a registered thing and run update lifecycle hooks.",
+    inputSchema: {
+      type: "object",
+      required: ["name"],
+      properties: {
+        name: { type: "string" },
+        targetPort: { type: "integer" },
+        targetHost: { type: "string" },
+        host: { type: "string" },
+        allowInUse: { type: "boolean" }
+      }
+    }
+  },
+  {
     name: "ldev_reserve_port",
     description: "Reserve a local port without creating a reverse proxy route.",
     inputSchema: {
@@ -60,6 +75,11 @@ const TOOLS = [
   {
     name: "ldev_render_traefik",
     description: "Regenerate Traefik static and dynamic configuration files.",
+    inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "ldev_init_plugin_config",
+    description: "Create default plugin and Pi-hole plugin configuration files.",
     inputSchema: { type: "object", properties: {} }
   }
 ];
@@ -92,7 +112,7 @@ async function handleRequest(manager, request) {
     return {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "ldev", version: "0.1.0" }
+      serverInfo: { name: "ldev", version: "0.1.1" }
     };
   }
   if (request.method === "tools/list") {
@@ -117,14 +137,18 @@ async function callTool(manager, name, args) {
       return { things: manager.listThings() };
     case "ldev_add_thing":
       return { thing: await manager.addThing(args) };
+    case "ldev_update_thing":
+      return { thing: await manager.updateThing(args.name, args) };
     case "ldev_remove_thing":
-      return { thing: manager.removeThing(args.name) };
+      return { thing: await manager.removeThing(args.name) };
     case "ldev_reserve_port":
       return { reservation: await manager.reservePort(args) };
     case "ldev_release_port":
       return { reservation: manager.releasePort(args.port) };
     case "ldev_render_traefik":
       return manager.render();
+    case "ldev_init_plugin_config":
+      return manager.initPluginConfig();
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

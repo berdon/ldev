@@ -28,8 +28,21 @@ async function main(argv) {
     });
     return;
   }
+  if (command === "update") {
+    const name = args.shift();
+    const options = parseOptions(args);
+    printJson({
+      thing: await manager.updateThing(name, {
+        targetPort: options.port,
+        targetHost: options.host,
+        host: options.routeHost,
+        allowInUse: options.allowInUse
+      })
+    });
+    return;
+  }
   if (command === "remove") {
-    printJson({ thing: manager.removeThing(args[0]) });
+    printJson({ thing: await manager.removeThing(args[0]) });
     return;
   }
   if (command === "reserve-port") {
@@ -46,6 +59,10 @@ async function main(argv) {
   }
   if (command === "release-port") {
     printJson({ reservation: manager.releasePort(args[0]) });
+    return;
+  }
+  if (command === "plugins" && args[0] === "init") {
+    printJson(manager.initPluginConfig());
     return;
   }
   if (command === "render") {
@@ -91,9 +108,11 @@ function printHelp() {
 Commands:
   ldev list
   ldev add <name> --port <local-port> [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
+  ldev update <name> [--port <local-port>] [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
   ldev remove <name>
   ldev reserve-port --port <port> --owner <name> [--purpose text] [--host 127.0.0.1]
   ldev release-port <port>
+  ldev plugins init
   ldev render
   ldev up
   ldev down

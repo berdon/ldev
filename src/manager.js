@@ -7,6 +7,8 @@ const { resolveConfig } = require("./config");
 const { assertPortAvailable, assertValidPort } = require("./ports");
 const { loadState, saveState } = require("./state");
 const { writeTraefikFiles } = require("./traefik");
+const { runHook, writeDefaultPluginConfig } = require("./plugins");
+const { writeDefaultPiholeConfig } = require("./plugins/pihole");
 
 function createManager(config = resolveConfig()) {
   return {
@@ -14,9 +16,11 @@ function createManager(config = resolveConfig()) {
     listThings,
     getThing,
     addThing,
+    updateThing,
     removeThing,
     reservePort,
     releasePort,
+    initPluginConfig,
     render,
     traefikUp,
     traefikDown
@@ -69,12 +73,81 @@ function createManager(config = resolveConfig()) {
       purpose: "thing-target",
       updatedAt: new Date().toISOString()
     };
-    saveState(config, state);
-    writeTraefikFiles(state, config);
-    return state.things[name];
+    const thing = state.things[name];
+    await persistWithHooks({
+      config,
+      previousState: loadState(config),
+      nextState: state,
+      hookName: "onAdd",
+      context: { thing }
+    });
+    return thing;
   }
 
-  function removeThing(name) {
+  async function updateThing(name, input) {
+    const normalized = normalizeName(name);
+    const state = loadState(config);
+    const existing = state.things[normalized];
+    if (!existing) {
+      throw new Error(`Thing not found: ${normalized}`);
+    }
+    const targetPort =
+      input.targetPort !== undefined || input.port !== undefined
+        ? parsePort(input.targetPort || input.port)
+        : existing.targetPort;
+    const targetHost = input.targetHost || existing.targetHost;
+    const host = input.host || input.routeHost || existing.host;
+    for (const thing of Object.values(state.things)) {
+      if (thing.name === normalized) {
+        continue;
+      }
+      if (thing.host === host) {
+        throw new Error(`Host already registered: ${host}`);
+      }
+      if (thing.targetHost === targetHost && thing.targetPort === targetPort) {
+        throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
+      }
+    }
+    const portChanged = existing.targetHost !== targetHost || existing.targetPort !== targetPort;
+    if (portChanged && !input.allowInUse) {
+      await assertPortAvailable(targetPort, targetHost);
+    }
+    const previousThing = { ...existing };
+    state.things[normalized] = {
+      ...existing,
+      host,
+      targetHost,
+      targetPort,
+      allowInUse:
+        input.allowInUse === undefined ? existing.allowInUse : Boolean(input.allowInUse),
+      url: `http://${host}:${config.traefikHttpPort}`,
+      updatedAt: new Date().toISOString()
+    };
+    if (portChanged) {
+      const previousReservation = state.portReservations[String(existing.targetPort)];
+      if (previousReservation && previousReservation.owner === normalized) {
+        delete state.portReservations[String(existing.targetPort)];
+      }
+    }
+    state.portReservations[String(targetPort)] = {
+      port: targetPort,
+      host: targetHost,
+      owner: normalized,
+      purpose: "thing-target",
+      updatedAt: new Date().toISOString()
+    };
+    const thing = state.things[normalized];
+    await persistWithHooks({
+      config,
+      previousState: loadState(config),
+      nextState: state,
+      hookName: "onUpdate",
+      context: { previousThing, thing }
+    });
+    return thing;
+  }
+
+  async function removeThing(name) {
     const normalized = normalizeName(name);
     const state = loadState(config);
     const existing = state.things[normalized];
@@ -86,8 +159,13 @@ function createManager(config = resolveConfig()) {
     if (reservation && reservation.owner === normalized) {
       delete state.portReservations[String(existing.targetPort)];
     }
-    saveState(config, state);
-    writeTraefikFiles(state, config);
+    await persistWithHooks({
+      config,
+      previousState: loadState(config),
+      nextState: state,
+      hookName: "onDelete",
+      context: { thing: existing }
+    });
     return existing;
   }
 
@@ -121,6 +199,13 @@ function createManager(config = resolveConfig()) {
     delete state.portReservations[String(parsed)];
     saveState(config, state);
     return existing;
+  }
+
+  function initPluginConfig() {
+    return {
+      pluginConfig: writeDefaultPluginConfig(config),
+      piholeConfig: writeDefaultPiholeConfig(config)
+    };
   }
 
   function render() {
@@ -169,6 +254,18 @@ function createManager(config = resolveConfig()) {
     }
     fs.rmSync(config.pidPath, { force: true });
     return { status: "stopped", pid, pidPath: config.pidPath };
+  }
+}
+
+async function persistWithHooks({ config, previousState, nextState, hookName, context }) {
+  saveState(config, nextState);
+  writeTraefikFiles(nextState, config);
+  try {
+    await runHook(config, hookName, context);
+  } catch (error) {
+    saveState(config, previousState);
+    writeTraefikFiles(previousState, config);
+    throw new Error(`Plugin hook ${hookName} failed; ldev state was rolled back: ${error.message}`);
   }
 }
 

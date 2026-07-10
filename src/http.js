@@ -41,9 +41,17 @@ async function route(manager, method, url, body) {
   if (method === "POST" && url.pathname === "/api/things") {
     return { thing: await manager.addThing(body || {}) };
   }
+  if (method === "PATCH" && url.pathname.startsWith("/api/things/")) {
+    return {
+      thing: await manager.updateThing(
+        decodeURIComponent(url.pathname.slice("/api/things/".length)),
+        body || {}
+      )
+    };
+  }
   if (method === "DELETE" && url.pathname.startsWith("/api/things/")) {
     return {
-      thing: manager.removeThing(decodeURIComponent(url.pathname.slice("/api/things/".length)))
+      thing: await manager.removeThing(decodeURIComponent(url.pathname.slice("/api/things/".length)))
     };
   }
   if (method === "POST" && url.pathname === "/api/ports/reservations") {
@@ -64,6 +72,9 @@ async function route(manager, method, url, body) {
   }
   if (method === "POST" && url.pathname === "/api/traefik/down") {
     return manager.traefikDown();
+  }
+  if (method === "POST" && url.pathname === "/api/plugins/init") {
+    return manager.initPluginConfig();
   }
   const error = new Error("Not found");
   error.statusCode = 404;

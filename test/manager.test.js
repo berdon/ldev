@@ -17,6 +17,8 @@ function testConfig() {
     traefikBin: "",
     traefikDynamicPath: path.join(root, "traefik", "dynamic", "ldev.yml"),
     traefikStaticPath: path.join(root, "traefik", "traefik.yml"),
+    pluginConfigPath: path.join(root, "plugins", "config.json"),
+    piholeConfigPath: path.join(root, "plugins", "pihole.json"),
     hostSuffix: "ldev.localhost",
     bindHost: "127.0.0.1",
     apiPort: 3377,
@@ -89,8 +91,63 @@ test("removing a thing releases its owned reservation", async () => {
   const manager = createManager(config);
 
   await manager.addThing({ name: "gone", targetPort: 65429 });
-  manager.removeThing("gone");
+  await manager.removeThing("gone");
   const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
   assert.equal(state.things.gone, undefined);
   assert.equal(state.portReservations["65429"], undefined);
+});
+
+test("updates a thing, moves its reservation, and renders Traefik config", async () => {
+  const config = testConfig();
+  const manager = createManager(config);
+
+  await manager.addThing({ name: "demo", targetPort: 65428 });
+  const thing = await manager.updateThing("demo", {
+    targetPort: 65427,
+    host: "demo-alt.ldev.localhost"
+  });
+
+  assert.equal(thing.host, "demo-alt.ldev.localhost");
+  assert.equal(thing.targetPort, 65427);
+  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  assert.equal(state.portReservations["65428"], undefined);
+  assert.equal(state.portReservations["65427"].owner, "demo");
+  const dynamicConfig = fs.readFileSync(config.traefikDynamicPath, "utf8");
+  assert.match(dynamicConfig, /Host\(`demo-alt\.ldev\.localhost`\)/);
+  assert.match(dynamicConfig, /http:\/\/127\.0\.0\.1:65427/);
+});
+
+test("runs enabled Pi-hole plugin hooks in dry-run mode", async () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({ plugins: { pihole: { enabled: true, dryRun: true } } })
+  );
+  const manager = createManager(config);
+
+  await manager.addThing({ name: "dns-demo", targetPort: 65426 });
+  await manager.updateThing("dns-demo", { host: "dns-alt.ldev.localhost" });
+  await manager.removeThing("dns-demo");
+
+  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  assert.equal(state.things["dns-demo"], undefined);
+});
+
+test("rolls back state when a plugin hook fails", async () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({ plugins: { pihole: { enabled: true } } })
+  );
+  const manager = createManager(config);
+
+  await assert.rejects(
+    () => manager.addThing({ name: "bad-dns", targetPort: 65425 }),
+    /Plugin hook onAdd failed; ldev state was rolled back/
+  );
+  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  assert.equal(state.things["bad-dns"], undefined);
+  assert.equal(state.portReservations["65425"], undefined);
 });

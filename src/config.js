@@ -21,6 +21,12 @@ function resolveConfig(env = process.env) {
     traefikStaticPath:
       env.LDEV_TRAEFIK_STATIC ||
       path.join(root, "traefik", "traefik.yml"),
+    pluginConfigPath:
+      env.LDEV_PLUGIN_CONFIG ||
+      path.join(root, "plugins", "config.json"),
+    piholeConfigPath:
+      env.LDEV_PIHOLE_CONFIG ||
+      path.join(root, "plugins", "pihole.json"),
     hostSuffix: env.LDEV_HOST_SUFFIX || "ldev.localhost",
     bindHost: env.LDEV_BIND_HOST || "127.0.0.1",
     apiPort: parseInteger(env.LDEV_API_PORT, 3377),
@@ -35,7 +41,9 @@ function ensureDirectories(config) {
     config.pidPath,
     config.traefikLogPath,
     config.traefikDynamicPath,
-    config.traefikStaticPath
+    config.traefikStaticPath,
+    config.pluginConfigPath,
+    config.piholeConfigPath
   ]) {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
   }

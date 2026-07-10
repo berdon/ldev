@@ -33,6 +33,10 @@ controls through a CLI, REST API, and MCP stdio server.
 - **No containers required**: `ldev up` runs the local `traefik` binary
   directly.
 - **Automation friendly**: use the REST API or MCP tools from coding agents.
+- **Plugin hooks**: run integrations when environments are added, updated, or
+  deleted.
+- **Pi-hole DNS integration**: optionally create and remove local DNS entries
+  for registered environments.
 - **macOS service support**: run the REST API with Homebrew services or the
   bundled LaunchAgent helper.
 - **Plain local persistence**: state is stored as JSON under your user profile.
@@ -108,6 +112,12 @@ Remove a registered environment:
 ldev remove app
 ```
 
+Update a registered environment:
+
+```bash
+ldev update app --port 3000 --route-host app.ldev.localhost
+```
+
 ## Core Concepts
 
 ### Things
@@ -152,9 +162,11 @@ ldev down
 ```text
 ldev list
 ldev add <name> --port <local-port> [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
+ldev update <name> [--port <local-port>] [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
 ldev remove <name>
 ldev reserve-port --port <port> --owner <name> [--purpose text] [--host 127.0.0.1]
 ldev release-port <port>
+ldev plugins init
 ldev render
 ldev up
 ldev down
@@ -186,9 +198,11 @@ Routes:
 - `GET /api/things`
 - `GET /api/things/:name`
 - `POST /api/things`
+- `PATCH /api/things/:name`
 - `DELETE /api/things/:name`
 - `POST /api/ports/reservations`
 - `DELETE /api/ports/reservations/:port`
+- `POST /api/plugins/init`
 - `POST /api/traefik/render`
 - `POST /api/traefik/up`
 - `POST /api/traefik/down`
@@ -214,18 +228,89 @@ Tools:
 
 - `ldev_list_things`
 - `ldev_add_thing`
+- `ldev_update_thing`
 - `ldev_remove_thing`
 - `ldev_reserve_port`
 - `ldev_release_port`
 - `ldev_render_traefik`
+- `ldev_init_plugin_config`
 
 Agent guidance:
 
 - reserve or register ports before starting local servers
 - prefer `ldev add <name> --port <port>` for new services
+- use `ldev update <name>` when moving a service to a new port or routed host
 - use `--allow-in-use` only when adopting an already-running process
 - do not edit generated Traefik files directly
 - use `ldev list` or `ldev_list_things` before choosing a port
+
+## Plugins
+
+Plugins let `ldev` run integrations after thing lifecycle changes:
+
+- `onAdd` after a thing is registered
+- `onUpdate` after a thing changes
+- `onDelete` after a thing is removed
+
+If a plugin hook fails, `ldev` rolls registry state and generated Traefik files
+back to their previous state. This keeps the registry from claiming a route
+that an integration failed to provision.
+
+Create default plugin configuration files:
+
+```bash
+ldev plugins init
+```
+
+Configuration defaults to:
+
+```text
+~/.local/share/ldev/plugins/config.json
+~/.local/share/ldev/plugins/pihole.json
+```
+
+Enable the built-in Pi-hole plugin in `config.json`:
+
+```json
+{
+  "plugins": {
+    "pihole": {
+      "enabled": true
+    }
+  }
+}
+```
+
+Configure Pi-hole in `pihole.json`:
+
+```json
+{
+  "baseUrl": "http://pi.hole",
+  "tokenEnv": "LDEV_PIHOLE_TOKEN",
+  "domainTemplate": "{{host}}",
+  "targetIp": "127.0.0.1"
+}
+```
+
+The Pi-hole plugin uses Pi-hole's custom DNS API by default:
+
+```text
+/admin/api.php?customdns&action=add&domain={{domain}}&ip={{ip}}
+/admin/api.php?customdns&action=delete&domain={{domain}}&ip={{ip}}
+```
+
+Set the API token in the service environment rather than storing it in files.
+For environments where the HTTP API shape differs, set `addPath`, `deletePath`,
+`authQueryParam`, `expectedStatus`, or `command` in `pihole.json`. A command
+receives these environment variables:
+
+```text
+LDEV_PIHOLE_ACTION
+LDEV_PIHOLE_DOMAIN
+LDEV_PIHOLE_IP
+LDEV_THING_NAME
+LDEV_THING_HOST
+```
 
 ## macOS Service Options
 
@@ -272,6 +357,8 @@ Important files:
 ~/.local/share/ldev/traefik/dynamic/ldev.yml
 ~/.local/share/ldev/traefik/traefik.pid
 ~/.local/share/ldev/traefik/traefik.log
+~/.local/share/ldev/plugins/config.json
+~/.local/share/ldev/plugins/pihole.json
 ```
 
 State writes use a temporary file and rename flow.
@@ -292,6 +379,8 @@ Environment variables:
 | `LDEV_TRAEFIK_DASHBOARD_PORT` | `8081` | Traefik dashboard/API port. |
 | `LDEV_TRAEFIK_PID` | `$LDEV_HOME/traefik/traefik.pid` | Traefik PID file. |
 | `LDEV_TRAEFIK_LOG` | `$LDEV_HOME/traefik/traefik.log` | Traefik log file. |
+| `LDEV_PLUGIN_CONFIG` | `$LDEV_HOME/plugins/config.json` | Plugin registry configuration. |
+| `LDEV_PIHOLE_CONFIG` | `$LDEV_HOME/plugins/pihole.json` | Built-in Pi-hole plugin configuration. |
 
 ## Development
 

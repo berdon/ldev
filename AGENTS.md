@@ -132,6 +132,12 @@ Open it through Traefik:
 http://macro360.ldev.localhost:8080
 ```
 
+Update a thing when its local port, target host, or routed host changes:
+
+```bash
+bin/ldev update macro360 --port 3000 --route-host macro360.ldev.localhost
+```
+
 List registered things:
 
 ```bash
@@ -166,9 +172,11 @@ Important routes:
 - `GET /health`
 - `GET /api/things`
 - `POST /api/things`
+- `PATCH /api/things/:name`
 - `DELETE /api/things/:name`
 - `POST /api/ports/reservations`
 - `DELETE /api/ports/reservations/:port`
+- `POST /api/plugins/init`
 - `POST /api/traefik/render`
 - `POST /api/traefik/up`
 - `POST /api/traefik/down`
@@ -185,16 +193,67 @@ Tools:
 
 - `ldev_list_things`
 - `ldev_add_thing`
+- `ldev_update_thing`
 - `ldev_remove_thing`
 - `ldev_reserve_port`
 - `ldev_release_port`
 - `ldev_render_traefik`
+- `ldev_init_plugin_config`
+
+## Plugins
+
+`ldev` supports lifecycle plugins for thing changes:
+
+- `onAdd`
+- `onUpdate`
+- `onDelete`
+
+Initialize plugin config:
+
+```bash
+bin/ldev plugins init
+```
+
+Default config files:
+
+```text
+~/.local/share/ldev/plugins/config.json
+~/.local/share/ldev/plugins/pihole.json
+```
+
+The built-in `pihole` plugin can add, update, and delete Pi-hole custom DNS
+records for registered things. Enable it in `config.json`:
+
+```json
+{
+  "plugins": {
+    "pihole": {
+      "enabled": true
+    }
+  }
+}
+```
+
+Configure Pi-hole connection details in `pihole.json`. Store API tokens in an
+environment variable or command output, not directly in the config file:
+
+```json
+{
+  "baseUrl": "http://pi.hole",
+  "tokenEnv": "LDEV_PIHOLE_TOKEN",
+  "domainTemplate": "{{host}}",
+  "targetIp": "127.0.0.1"
+}
+```
+
+If a plugin hook fails, `ldev` rolls back registry state and Traefik config.
 
 ## Rules For Automation Clients
 
 - Use `ldev` before hosting a local web app, API, MCP server, or dashboard.
 - Do not claim a port only in notes; reserve it through `ldev`.
 - Prefer `ldev add <name> --port <port>` before starting a new service.
+- Use `ldev update <name>` when moving a service to a new port or routed host.
 - Use `--allow-in-use` only when adopting a service that is already running.
 - Keep thing names lowercase DNS labels, such as `macro360`, `mcs`, or
   `agent-demo`.
