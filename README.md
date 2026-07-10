@@ -19,6 +19,32 @@ bin/ldev add demo --port 5173
 bin/ldev up
 ```
 
+## Homebrew
+
+Install the latest release directly from the formula:
+
+```bash
+brew install https://git.hnsn.dev/auhanson/ldev/raw/branch/master/Formula/ldev.rb
+```
+
+Install the latest `master` build:
+
+```bash
+brew install --HEAD https://git.hnsn.dev/auhanson/ldev/raw/branch/master/Formula/ldev.rb
+```
+
+Start the REST API with Homebrew services:
+
+```bash
+brew services start ldev
+```
+
+Or install the bundled LaunchAgent:
+
+```bash
+ldev-install-launch-agent
+```
+
 Install the REST API as a macOS LaunchAgent:
 
 ```bash

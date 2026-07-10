@@ -21,6 +21,12 @@ chmod +x bin/ldev bin/ldev-mcp bin/run-ldev-api scripts/install-launch-agent scr
 scripts/install-launch-agent
 ```
 
+From a Homebrew install:
+
+```bash
+ldev-install-launch-agent
+```
+
 The installer writes:
 
 ```text
@@ -55,6 +61,12 @@ Uninstall:
 
 ```bash
 scripts/uninstall-launch-agent
+```
+
+From a Homebrew install:
+
+```bash
+ldev-uninstall-launch-agent
 ```
 
 Logs:

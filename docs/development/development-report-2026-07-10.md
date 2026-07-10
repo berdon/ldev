@@ -20,6 +20,8 @@ Traefik file generation, CLI, REST API, MCP stdio tools, and focused tests.
   `bin/run-ldev-api` wrapper.
 - Direct Traefik process management through the local `traefik` binary, with
   PID/log files and startup verification.
+- Homebrew formula and command wrappers for installing `ldev`, `ldev-mcp`, and
+  LaunchAgent helper commands.
 
 ## Tests
 
