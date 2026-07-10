@@ -1,67 +1,153 @@
 # ldev
 
 `ldev` is a local development environment manager for developers, coding
-agents, and automation. It keeps one registry of local ports and reverse-proxy
-routes, renders Traefik configuration from that registry, and exposes the same
-controls through a CLI, REST API, and MCP stdio server.
+agents, and automation systems. It gives every local service one registry, one
+port-reservation workflow, and one Traefik-backed URL scheme.
 
-The default route format is:
+Use it when you want local web apps, APIs, dashboards, MCP servers, or agent
+workspaces to be discoverable without guessing which process owns which port.
 
 ```text
 http://<thing>.ldev.localhost:8080
 ```
 
+## Why ldev?
+
+Local development gets messy quickly:
+
+- multiple projects compete for the same ports
+- agents start servers without a shared inventory
+- URLs change depending on framework defaults
+- reverse-proxy configuration drifts away from reality
+- nobody knows which local environments are currently registered
+
+`ldev` keeps that state in one place. It stores a small local registry,
+generates Traefik configuration from that registry, and exposes the same
+controls through a CLI, REST API, and MCP stdio server.
+
+## Features
+
+- **Port reservations**: reserve ports before starting services.
+- **Named environments**: register a local service as a `thing`.
+- **Stable local URLs**: route `thing.ldev.localhost` through Traefik.
+- **No containers required**: `ldev up` runs the local `traefik` binary
+  directly.
+- **Automation friendly**: use the REST API or MCP tools from coding agents.
+- **macOS service support**: run the REST API with Homebrew services or the
+  bundled LaunchAgent helper.
+- **Plain local persistence**: state is stored as JSON under your user profile.
+
+## Installation
+
+### Homebrew
+
+```bash
+brew tap berdon/ldev https://github.com/berdon/homebrew-ldev.git
+brew install ldev
+```
+
+For the latest `master` build:
+
+```bash
+brew install --HEAD ldev
+```
+
+Homebrew installs `node` and `traefik` dependencies when needed.
+
+### From Source
+
+```bash
+git clone https://github.com/berdon/ldev.git
+cd ldev
+npm test
+```
+
+Run commands from the repository with `bin/ldev` and `bin/ldev-mcp`.
+
 ## Quick Start
 
-```bash
-npm test
-bin/ldev add demo --port 5173
-bin/ldev up
-```
-
-## Homebrew
-
-Install the latest release directly from the formula:
-
-```bash
-brew install https://git.hnsn.dev/auhanson/ldev/raw/branch/master/Formula/ldev.rb
-```
-
-Install the latest `master` build:
-
-```bash
-brew install --HEAD https://git.hnsn.dev/auhanson/ldev/raw/branch/master/Formula/ldev.rb
-```
-
-Start the REST API with Homebrew services:
+Start the REST API:
 
 ```bash
 brew services start ldev
 ```
 
-Or install the bundled LaunchAgent:
+Start Traefik:
 
 ```bash
-ldev-install-launch-agent
+ldev up
 ```
 
-Install the REST API as a macOS LaunchAgent:
+Register a service before starting it:
 
 ```bash
-scripts/install-launch-agent
+ldev add app --port 5173
 ```
 
-See `AGENTS.md` for automation/developer operating rules and LaunchAgent
-details.
+Start your app on port `5173`, then open:
 
-Use `--allow-in-use` when adopting a dev server that is already listening on
-the target port:
+```text
+http://app.ldev.localhost:8080
+```
+
+If the service is already running and you want to adopt it intentionally:
 
 ```bash
-bin/ldev add demo --port 5173 --allow-in-use
+ldev add app --port 5173 --allow-in-use
 ```
 
-## Commands
+List registered environments:
+
+```bash
+ldev list
+```
+
+Remove a registered environment:
+
+```bash
+ldev remove app
+```
+
+## Core Concepts
+
+### Things
+
+A `thing` is a named local service. Each thing has:
+
+- a DNS-safe name, such as `app`, `api`, or `docs`
+- a target host, usually `127.0.0.1`
+- a target port, such as `5173`
+- a routed host, such as `app.ldev.localhost`
+
+### Reservations
+
+A reservation claims a local port for a named owner. Use reservations when you
+want to coordinate port usage before a service is ready to route.
+
+```bash
+ldev reserve-port --port 5173 --owner app --purpose vite-dev-server
+```
+
+Release a manual reservation:
+
+```bash
+ldev release-port 5173
+```
+
+### Traefik
+
+`ldev` renders Traefik static and dynamic configuration from registry state.
+It does not require Docker. `ldev up` starts the local `traefik` binary,
+writes a PID file, writes a log file, and verifies that Traefik is listening
+before returning.
+
+Stop Traefik:
+
+```bash
+ldev down
+```
+
+## CLI Reference
 
 ```text
 ldev list
@@ -76,13 +162,25 @@ ldev down
 
 ## REST API
 
-Run the API with:
+The REST API defaults to:
+
+```text
+http://127.0.0.1:3377
+```
+
+Run from source:
 
 ```bash
 npm start
 ```
 
-Default endpoint: `http://127.0.0.1:3377`.
+Run from Homebrew:
+
+```bash
+brew services start ldev
+```
+
+Routes:
 
 - `GET /health`
 - `GET /api/things`
@@ -95,15 +193,24 @@ Default endpoint: `http://127.0.0.1:3377`.
 - `POST /api/traefik/up`
 - `POST /api/traefik/down`
 
-## MCP
-
-Run the stdio MCP server with:
+Example:
 
 ```bash
-bin/ldev-mcp
+curl -s -X POST http://127.0.0.1:3377/api/things \
+  -H 'content-type: application/json' \
+  -d '{"name":"app","targetPort":5173,"allowInUse":true}'
 ```
 
-Provided tools:
+## MCP Server
+
+`ldev` includes a stdio MCP server for coding agents and other automation
+clients.
+
+```bash
+ldev-mcp
+```
+
+Tools:
 
 - `ldev_list_things`
 - `ldev_add_thing`
@@ -112,16 +219,95 @@ Provided tools:
 - `ldev_release_port`
 - `ldev_render_traefik`
 
-## State
+Agent guidance:
 
-By default, state and generated Traefik files live under:
+- reserve or register ports before starting local servers
+- prefer `ldev add <name> --port <port>` for new services
+- use `--allow-in-use` only when adopting an already-running process
+- do not edit generated Traefik files directly
+- use `ldev list` or `ldev_list_things` before choosing a port
+
+## macOS Service Options
+
+### Homebrew Services
+
+```bash
+brew services start ldev
+brew services stop ldev
+```
+
+### LaunchAgent Helper
+
+```bash
+ldev-install-launch-agent
+ldev-uninstall-launch-agent
+```
+
+The helper installs:
+
+```text
+~/Library/LaunchAgents/dev.ldev.api.plist
+```
+
+Logs:
+
+```text
+~/Library/Logs/ldev/stdout.log
+~/Library/Logs/ldev/stderr.log
+```
+
+## Persistence
+
+By default, state and generated runtime files live under:
 
 ```text
 ~/.local/share/ldev
 ```
 
-Set `LDEV_HOME` to relocate all generated state for tests or alternate
-instances.
+Important files:
 
-`ldev up` runs the local `traefik` binary directly. Install Traefik separately
-or set `LDEV_TRAEFIK_BIN` to an executable path.
+```text
+~/.local/share/ldev/state.json
+~/.local/share/ldev/traefik/traefik.yml
+~/.local/share/ldev/traefik/dynamic/ldev.yml
+~/.local/share/ldev/traefik/traefik.pid
+~/.local/share/ldev/traefik/traefik.log
+```
+
+State writes use a temporary file and rename flow.
+
+## Configuration
+
+Environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LDEV_HOME` | `~/.local/share/ldev` | State and generated file root. |
+| `LDEV_STATE` | `$LDEV_HOME/state.json` | Registry state file. |
+| `LDEV_BIND_HOST` | `127.0.0.1` | REST API bind host. |
+| `LDEV_API_PORT` | `3377` | REST API port. |
+| `LDEV_HOST_SUFFIX` | `ldev.localhost` | Default routed host suffix. |
+| `LDEV_TRAEFIK_BIN` | auto-detected | Traefik executable path. |
+| `LDEV_TRAEFIK_HTTP_PORT` | `8080` | Traefik web entrypoint port. |
+| `LDEV_TRAEFIK_DASHBOARD_PORT` | `8081` | Traefik dashboard/API port. |
+| `LDEV_TRAEFIK_PID` | `$LDEV_HOME/traefik/traefik.pid` | Traefik PID file. |
+| `LDEV_TRAEFIK_LOG` | `$LDEV_HOME/traefik/traefik.log` | Traefik log file. |
+
+## Development
+
+```bash
+npm test
+```
+
+Live smoke test:
+
+```bash
+ldev add demo --port 5173
+ldev up
+curl -H 'Host: demo.ldev.localhost' http://127.0.0.1:8080/
+ldev down
+```
+
+## License
+
+MIT
