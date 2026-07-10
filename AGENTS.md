@@ -221,8 +221,8 @@ Default config files:
 ~/.local/share/ldev/plugins/pihole.json
 ```
 
-The built-in `pihole` plugin can add, update, and delete Pi-hole custom DNS
-records for registered things. Enable it in `config.json`:
+The built-in `pihole` plugin can add, update, and delete Pi-hole v6 local DNS
+host records for registered things. Enable it in `config.json`:
 
 ```json
 {
@@ -234,17 +234,23 @@ records for registered things. Enable it in `config.json`:
 }
 ```
 
-Configure Pi-hole connection details in `pihole.json`. Store API tokens in an
-environment variable or command output, not directly in the config file:
+Configure Pi-hole connection details in `pihole.json`. Store the Pi-hole v6
+application password in an environment variable or command output, not directly
+in the config file:
 
 ```json
 {
   "baseUrl": "http://pi.hole",
-  "tokenEnv": "LDEV_PIHOLE_TOKEN",
+  "apiVersion": "v6",
+  "passwordEnv": "LDEV_PIHOLE_PASSWORD",
   "domainTemplate": "{{host}}",
   "targetIp": "127.0.0.1"
 }
 ```
+
+The plugin authenticates with `/api/auth`, then writes DNS host records through
+`PUT`/`DELETE /api/config/dns/hosts/{ip domain}`. Set `"apiVersion": "v5"` only
+for legacy Pi-hole installations that still use the old custom DNS query API.
 
 If a plugin hook fails, `ldev` rolls back registry state and Traefik config.
 

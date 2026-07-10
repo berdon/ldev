@@ -286,23 +286,44 @@ Configure Pi-hole in `pihole.json`:
 ```json
 {
   "baseUrl": "http://pi.hole",
+  "apiVersion": "v6",
+  "passwordEnv": "LDEV_PIHOLE_PASSWORD",
+  "domainTemplate": "{{host}}",
+  "targetIp": "127.0.0.1"
+}
+```
+
+Pi-hole v6 uses session-based authentication. Generate an application password
+in the Pi-hole web UI and expose it to the `ldev` service environment:
+
+```bash
+export LDEV_PIHOLE_PASSWORD=...
+```
+
+The v6 plugin authenticates with `/api/auth`, then manages local DNS host
+entries with:
+
+```text
+PUT /api/config/dns/hosts/{{targetIp}}%20{{domain}}
+DELETE /api/config/dns/hosts/{{targetIp}}%20{{domain}}
+```
+
+For older Pi-hole installations, set `"apiVersion": "v5"` and configure the
+legacy token fields:
+
+```json
+{
+  "baseUrl": "http://pi.hole",
+  "apiVersion": "v5",
   "tokenEnv": "LDEV_PIHOLE_TOKEN",
   "domainTemplate": "{{host}}",
   "targetIp": "127.0.0.1"
 }
 ```
 
-The Pi-hole plugin uses Pi-hole's custom DNS API by default:
-
-```text
-/admin/api.php?customdns&action=add&domain={{domain}}&ip={{ip}}
-/admin/api.php?customdns&action=delete&domain={{domain}}&ip={{ip}}
-```
-
-Set the API token in the service environment rather than storing it in files.
-For environments where the HTTP API shape differs, set `addPath`, `deletePath`,
-`authQueryParam`, `expectedStatus`, or `command` in `pihole.json`. A command
-receives these environment variables:
+For environments where the HTTP API shape differs, set `hostPath`,
+`expectedStatus`, or `command` in `pihole.json`. A command receives these
+environment variables:
 
 ```text
 LDEV_PIHOLE_ACTION

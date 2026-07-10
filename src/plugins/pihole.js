@@ -34,11 +34,30 @@ async function syncRecord(config, thing, action) {
     return { action, skipped: true, reason: "dry-run" };
   }
   const record = recordForThing(config, thing);
+  if ((config.apiVersion || "v6") === "v6") {
+    return syncRecordV6(config, record, action);
+  }
   const request = buildRequest(config, record, action);
   if (request.command) {
     return runCommand(request.command, record, action);
   }
   return sendHttpRequest(request);
+}
+
+async function syncRecordV6(config, record, action) {
+  if (config.command) {
+    const request = buildRequest(config, record, action);
+    return runCommand(request.command, record, action);
+  }
+  const session = await authenticateV6(config);
+  try {
+    const request = buildV6HostRequest(config, record, action, session);
+    return await sendHttpRequest(request);
+  } finally {
+    if (session.sid && config.logout !== false) {
+      await logoutV6(config, session).catch(() => {});
+    }
+  }
 }
 
 function recordForThing(config, thing) {
@@ -82,6 +101,68 @@ function buildRequest(config, record, action) {
   };
 }
 
+function buildV6HostRequest(config, record, action, session) {
+  if (!config.baseUrl) {
+    throw new Error("Pi-hole plugin requires baseUrl or command");
+  }
+  const element = `${record.ip} ${record.domain}`;
+  const pathTemplate = config.hostPath || "/api/config/dns/hosts/{{element}}";
+  const pathUrl = new URL(
+    pathTemplate.replace("{{element}}", encodeURIComponent(element)),
+    config.baseUrl
+  );
+  return {
+    method: action === "delete" ? "DELETE" : "PUT",
+    url: pathUrl,
+    headers: {
+      "X-FTL-SID": session.sid,
+      ...config.headers
+    },
+    expectedStatus: config.expectedStatus || [200, 201, 204],
+    timeoutMilliseconds: config.timeoutMilliseconds || 5000
+  };
+}
+
+async function authenticateV6(config) {
+  const password = resolvePassword(config);
+  if (!password) {
+    throw new Error("Pi-hole v6 plugin requires passwordEnv or passwordCommand");
+  }
+  const response = await sendHttpRequest({
+    method: "POST",
+    url: new URL("/api/auth", config.baseUrl),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+    expectedStatus: [200],
+    timeoutMilliseconds: config.timeoutMilliseconds || 5000
+  });
+  const parsed = parseJsonResponse(response.body, "Pi-hole auth response");
+  const sid = parsed && parsed.session && parsed.session.sid;
+  const csrf = parsed && parsed.session && parsed.session.csrf;
+  if (!sid) {
+    throw new Error("Pi-hole auth response did not include a session SID");
+  }
+  return { sid, csrf };
+}
+
+async function logoutV6(config, session) {
+  return sendHttpRequest({
+    method: "DELETE",
+    url: new URL("/api/auth", config.baseUrl),
+    headers: { "X-FTL-SID": session.sid },
+    expectedStatus: [200, 204],
+    timeoutMilliseconds: config.timeoutMilliseconds || 5000
+  });
+}
+
+function parseJsonResponse(body, label) {
+  try {
+    return JSON.parse(body || "{}");
+  } catch (error) {
+    throw new Error(`${label} was not valid JSON: ${error.message}`);
+  }
+}
+
 function resolveToken(config) {
   if (config.tokenEnv) {
     return process.env[config.tokenEnv] || "";
@@ -94,6 +175,24 @@ function resolveToken(config) {
     });
     if (result.status !== 0) {
       throw new Error(`Pi-hole token command failed: ${result.stderr.trim() || result.status}`);
+    }
+    return result.stdout.trim();
+  }
+  return "";
+}
+
+function resolvePassword(config) {
+  if (config.passwordEnv) {
+    return process.env[config.passwordEnv] || "";
+  }
+  if (config.passwordCommand) {
+    const result = childProcess.spawnSync(config.passwordCommand, {
+      shell: true,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    if (result.status !== 0) {
+      throw new Error(`Pi-hole password command failed: ${result.stderr.trim() || result.status}`);
     }
     return result.stdout.trim();
   }
@@ -129,6 +228,9 @@ function sendHttpRequest(request) {
       req.destroy(new Error("Pi-hole request timed out"));
     });
     req.on("error", reject);
+    if (request.body) {
+      req.write(request.body);
+    }
     req.end();
   });
 }
@@ -194,7 +296,8 @@ function writeDefaultPiholeConfig(config) {
     config.piholeConfigPath,
     `${JSON.stringify({
       baseUrl: "http://pi.hole",
-      tokenEnv: "LDEV_PIHOLE_TOKEN",
+      apiVersion: "v6",
+      passwordEnv: "LDEV_PIHOLE_PASSWORD",
       domainTemplate: "{{host}}",
       targetIp: "127.0.0.1"
     }, null, 2)}\n`,
@@ -205,6 +308,7 @@ function writeDefaultPiholeConfig(config) {
 
 module.exports = {
   buildRequest,
+  buildV6HostRequest,
   createPiholePlugin,
   recordForThing,
   writeDefaultPiholeConfig

@@ -2,9 +2,39 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildRequest, recordForThing } = require("../src/plugins/pihole");
+const { buildRequest, buildV6HostRequest, recordForThing } = require("../src/plugins/pihole");
 
-test("builds Pi-hole custom DNS add requests", () => {
+test("builds Pi-hole v6 DNS host requests", () => {
+  const record = {
+    name: "app",
+    host: "app.ldev.localhost",
+    domain: "app.dev.home.arpa",
+    ip: "10.0.0.2"
+  };
+
+  const addRequest = buildV6HostRequest(
+    { baseUrl: "http://pihole.local" },
+    record,
+    "add",
+    { sid: "sid-value" }
+  );
+  const deleteRequest = buildV6HostRequest(
+    { baseUrl: "http://pihole.local" },
+    record,
+    "delete",
+    { sid: "sid-value" }
+  );
+
+  assert.equal(addRequest.method, "PUT");
+  assert.equal(
+    addRequest.url.toString(),
+    "http://pihole.local/api/config/dns/hosts/10.0.0.2%20app.dev.home.arpa"
+  );
+  assert.equal(addRequest.headers["X-FTL-SID"], "sid-value");
+  assert.equal(deleteRequest.method, "DELETE");
+});
+
+test("builds Pi-hole v5 custom DNS add requests", () => {
   process.env.LDEV_TEST_PIHOLE_TOKEN = "token-value";
   const record = recordForThing(
     { domainTemplate: "{{host}}", targetIp: "10.0.0.2" },
@@ -27,7 +57,7 @@ test("builds Pi-hole custom DNS add requests", () => {
   );
 });
 
-test("builds Pi-hole custom DNS delete requests", () => {
+test("builds Pi-hole v5 custom DNS delete requests", () => {
   const record = {
     name: "app",
     host: "app.ldev.localhost",

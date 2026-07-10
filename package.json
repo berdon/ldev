@@ -1,6 +1,6 @@
 {
   "name": "ldev",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local development environment manager with Traefik-backed routing, port reservations, REST, CLI, and MCP control surfaces.",
   "type": "commonjs",
   "license": "MIT",
