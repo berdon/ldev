@@ -268,7 +268,7 @@ function isRecoverableConflict(error) {
     return true;
   }
   const message = `${error && error.message ? error.message : ""}\n${error && error.body ? error.body : ""}`;
-  return /\b(already exists|conflict|duplicate|existing)\b/i.test(message);
+  return /\b(already exists|already present|conflict|duplicate|existing|uniqueness)\b/i.test(message);
 }
 
 function runCommand(command, record, action) {

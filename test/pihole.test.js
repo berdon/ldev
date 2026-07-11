@@ -86,6 +86,10 @@ test("recognizes recoverable Pi-hole duplicate host errors", () => {
   const duplicate = new Error("Pi-hole request failed with HTTP 400: duplicate entry");
   assert.equal(isRecoverableConflict(duplicate), true);
 
+  const alreadyPresent = new Error("Pi-hole request failed with HTTP 400: Item already present");
+  alreadyPresent.body = '{"error":{"message":"Item already present","hint":"Uniqueness of items is enforced"}}';
+  assert.equal(isRecoverableConflict(alreadyPresent), true);
+
   const authFailure = new Error("Pi-hole request failed with HTTP 401: unauthorized");
   authFailure.statusCode = 401;
   assert.equal(isRecoverableConflict(authFailure), false);
