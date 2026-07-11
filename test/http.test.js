@@ -1,0 +1,65 @@
+"use strict";
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createManager } = require("../src/manager");
+const { handleMcpHttpRequest, route } = require("../src/http");
+
+function testConfig() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ldev-http-test-"));
+  return {
+    root,
+    statePath: path.join(root, "state.json"),
+    pidPath: path.join(root, "traefik", "traefik.pid"),
+    traefikLogPath: path.join(root, "traefik", "traefik.log"),
+    traefikBin: "",
+    traefikDynamicPath: path.join(root, "traefik", "dynamic", "ldev.yml"),
+    traefikStaticPath: path.join(root, "traefik", "traefik.yml"),
+    pluginConfigPath: path.join(root, "plugins", "config.json"),
+    piholeConfigPath: path.join(root, "plugins", "pihole.json"),
+    hostSuffix: "ldev.localhost",
+    bindHost: "127.0.0.1",
+    apiPort: 3377,
+    traefikHttpPort: 8080,
+    traefikDashboardPort: 8081
+  };
+}
+
+test("handles MCP tools/list over HTTP JSON-RPC", async () => {
+  const manager = createManager(testConfig());
+
+  const response = await handleMcpHttpRequest(manager, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/list"
+  });
+
+  assert.equal(response.jsonrpc, "2.0");
+  assert.equal(response.id, 1);
+  assert.ok(response.result.tools.some((tool) => tool.name === "ldev_add_thing"));
+});
+
+test("routes POST /mcp to MCP JSON-RPC handling", async () => {
+  const manager = createManager(testConfig());
+
+  const response = await route(
+    manager,
+    "POST",
+    new URL("http://localhost/mcp"),
+    {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "ldev_list_things",
+        arguments: {}
+      }
+    }
+  );
+
+  assert.equal(response.id, 2);
+  assert.match(response.result.content[0].text, /"things": \[\]/);
+});

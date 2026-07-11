@@ -33,6 +33,8 @@ controls through a CLI, REST API, and MCP stdio server.
 - **No containers required**: `ldev up` runs the local `traefik` binary
   directly.
 - **Automation friendly**: use the REST API or MCP tools from coding agents.
+- **Human friendly CLI**: TTY sessions print readable summaries; scripts and
+  pipes get JSON, and `--json` forces JSON.
 - **Plugin hooks**: run integrations when environments are added, updated, or
   deleted.
 - **Pi-hole DNS integration**: optionally create and remove local DNS entries
@@ -195,6 +197,7 @@ brew services start ldev
 Routes:
 
 - `GET /health`
+- `POST /mcp`
 - `GET /api/things`
 - `GET /api/things/:name`
 - `POST /api/things`
@@ -222,6 +225,14 @@ clients.
 
 ```bash
 ldev-mcp
+```
+
+The REST API also exposes the same MCP tool surface over JSON-RPC:
+
+```bash
+curl -s -X POST http://127.0.0.1:3377/mcp \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
 Tools:
@@ -423,6 +434,22 @@ Environment variables:
 | `LDEV_TRAEFIK_LOG` | `$LDEV_HOME/traefik/traefik.log` | Traefik log file. |
 | `LDEV_PLUGIN_CONFIG` | `$LDEV_HOME/plugins/config.json` | Plugin registry configuration. |
 | `LDEV_PIHOLE_CONFIG` | `$LDEV_HOME/plugins/pihole.json` | Built-in Pi-hole plugin configuration. |
+
+## Output
+
+`ldev` chooses output for the caller:
+
+- interactive TTY sessions get readable tables and summaries
+- non-TTY sessions get JSON
+- `--json` forces JSON in any session
+
+Examples:
+
+```bash
+ldev list
+ldev --json list
+ldev add app --port 5173
+```
 
 ## Development
 

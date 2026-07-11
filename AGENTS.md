@@ -179,6 +179,7 @@ curl -s -X POST http://127.0.0.1:3377/api/things \
 Important routes:
 
 - `GET /health`
+- `POST /mcp`
 - `GET /api/things`
 - `POST /api/things`
 - `PATCH /api/things/:name`
@@ -198,6 +199,12 @@ Use the stdio MCP server for agent-native tool access:
 bin/ldev-mcp
 ```
 
+The REST API also exposes MCP JSON-RPC at:
+
+```text
+http://127.0.0.1:3377/mcp
+```
+
 Tools:
 
 - `ldev_list_things`
@@ -208,6 +215,11 @@ Tools:
 - `ldev_release_port`
 - `ldev_render_traefik`
 - `ldev_init_plugin_config`
+
+## CLI Output
+
+Interactive TTY sessions print readable summaries. Non-TTY sessions print JSON.
+Use `--json` when an agent needs JSON from an interactive shell.
 
 ## Plugins
 

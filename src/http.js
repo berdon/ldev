@@ -3,6 +3,7 @@
 const http = require("node:http");
 const { createManager } = require("./manager");
 const { resolveConfig } = require("./config");
+const { handleRequest: handleMcpRequest } = require("./mcp-server");
 
 function createServer(config = resolveConfig()) {
   const manager = createManager(config);
@@ -25,6 +26,9 @@ function createServer(config = resolveConfig()) {
 async function route(manager, method, url, body) {
   if (method === "GET" && url.pathname === "/health") {
     return { ok: true };
+  }
+  if (method === "POST" && url.pathname === "/mcp") {
+    return handleMcpHttpRequest(manager, body || {});
   }
   if (method === "GET" && url.pathname === "/api/things") {
     return { things: manager.listThings() };
@@ -81,6 +85,26 @@ async function route(manager, method, url, body) {
   throw error;
 }
 
+async function handleMcpHttpRequest(manager, request) {
+  if (Array.isArray(request)) {
+    return Promise.all(request.map((item) => handleMcpHttpRequest(manager, item)));
+  }
+  const id = request && Object.prototype.hasOwnProperty.call(request, "id") ? request.id : null;
+  try {
+    const result = await handleMcpRequest(manager, request || {});
+    return { jsonrpc: "2.0", id, result };
+  } catch (error) {
+    return {
+      jsonrpc: "2.0",
+      id,
+      error: {
+        code: -32000,
+        message: error.message || String(error)
+      }
+    };
+  }
+}
+
 function readJson(request) {
   if (!["POST", "PUT", "PATCH"].includes(request.method)) {
     return Promise.resolve(null);
@@ -119,5 +143,6 @@ function sendJson(response, status, payload) {
 
 module.exports = {
   createServer,
+  handleMcpHttpRequest,
   route
 };
