@@ -49,7 +49,7 @@ function createManager(config = resolveConfig()) {
       if (thing.host === host) {
         throw new Error(`Host already registered: ${host}`);
       }
-      if (thing.targetHost === targetHost && thing.targetPort === targetPort) {
+      if (!input.allowInUse && thing.targetHost === targetHost && thing.targetPort === targetPort) {
         throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
       }
     }
@@ -66,13 +66,15 @@ function createManager(config = resolveConfig()) {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-    state.portReservations[String(targetPort)] = {
-      port: targetPort,
-      host: targetHost,
-      owner: name,
-      purpose: "thing-target",
-      updatedAt: new Date().toISOString()
-    };
+    if (!state.portReservations[String(targetPort)]) {
+      state.portReservations[String(targetPort)] = {
+        port: targetPort,
+        host: targetHost,
+        owner: name,
+        purpose: "thing-target",
+        updatedAt: new Date().toISOString()
+      };
+    }
     const thing = state.things[name];
     await persistWithHooks({
       config,
@@ -104,7 +106,7 @@ function createManager(config = resolveConfig()) {
       if (thing.host === host) {
         throw new Error(`Host already registered: ${host}`);
       }
-      if (thing.targetHost === targetHost && thing.targetPort === targetPort) {
+      if (!input.allowInUse && thing.targetHost === targetHost && thing.targetPort === targetPort) {
         throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
       }
     }
@@ -129,13 +131,15 @@ function createManager(config = resolveConfig()) {
         delete state.portReservations[String(existing.targetPort)];
       }
     }
-    state.portReservations[String(targetPort)] = {
-      port: targetPort,
-      host: targetHost,
-      owner: normalized,
-      purpose: "thing-target",
-      updatedAt: new Date().toISOString()
-    };
+    if (!state.portReservations[String(targetPort)]) {
+      state.portReservations[String(targetPort)] = {
+        port: targetPort,
+        host: targetHost,
+        owner: normalized,
+        purpose: "thing-target",
+        updatedAt: new Date().toISOString()
+      };
+    }
     const thing = state.things[normalized];
     await persistWithHooks({
       config,

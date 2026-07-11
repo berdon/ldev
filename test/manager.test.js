@@ -87,13 +87,33 @@ test("rejects duplicate target registrations", async () => {
   );
 });
 
+test("allows explicit aliases for an in-use target", async () => {
+  const config = testConfig();
+  const manager = createManager(config);
+
+  await manager.addThing({ name: "first", targetPort: 65430 });
+  const alias = await manager.addThing({
+    name: "first-lan",
+    targetPort: 65430,
+    host: "10.0.0.20",
+    allowInUse: true
+  });
+
+  assert.equal(alias.host, "10.0.0.20");
+  const dynamicConfig = fs.readFileSync(config.traefikDynamicPath, "utf8");
+  assert.match(dynamicConfig, /Host\(`first\.ldev\.localhost`\)/);
+  assert.match(dynamicConfig, /Host\(`10\.0\.0\.20`\)/);
+  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  assert.equal(state.portReservations["65430"].owner, "first");
+});
+
 test("manual port reservations block duplicate reservations", async () => {
   const config = testConfig();
   const manager = createManager(config);
 
-  await manager.reservePort({ port: 65430, owner: "agent-a", purpose: "dev-server" });
+  await manager.reservePort({ port: 65434, owner: "agent-a", purpose: "dev-server" });
   await assert.rejects(
-    () => manager.reservePort({ port: 65430, owner: "agent-b" }),
+    () => manager.reservePort({ port: 65434, owner: "agent-b" }),
     /Port already reserved/
   );
 });
