@@ -1,9 +1,10 @@
 "use strict";
 
 const { createManager } = require("./manager");
-const { resolveConfig } = require("./config");
+const { loadServiceEnv, resolveConfig } = require("./config");
 
 async function main(argv) {
+  loadServiceEnv();
   const manager = createManager(resolveConfig());
   const [command, ...args] = argv;
   if (!command || command === "help" || command === "--help" || command === "-h") {

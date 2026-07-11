@@ -2,7 +2,7 @@
 
 const readline = require("node:readline");
 const { createManager } = require("./manager");
-const { resolveConfig } = require("./config");
+const { loadServiceEnv, resolveConfig } = require("./config");
 
 const TOOLS = [
   {
@@ -85,6 +85,7 @@ const TOOLS = [
 ];
 
 async function main() {
+  loadServiceEnv();
   const manager = createManager(resolveConfig());
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   rl.on("line", async (line) => {
@@ -112,7 +113,7 @@ async function handleRequest(manager, request) {
     return {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "ldev", version: "0.1.2" }
+      serverInfo: { name: "ldev", version: "0.1.3" }
     };
   }
   if (request.method === "tools/list") {

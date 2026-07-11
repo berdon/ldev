@@ -373,6 +373,7 @@ By default, state and generated runtime files live under:
 Important files:
 
 ```text
+~/.local/share/ldev/service.env
 ~/.local/share/ldev/state.json
 ~/.local/share/ldev/traefik/traefik.yml
 ~/.local/share/ldev/traefik/dynamic/ldev.yml
@@ -384,6 +385,25 @@ Important files:
 
 State writes use a temporary file and rename flow.
 
+### Service Environment
+
+`ldev` loads optional service defaults from:
+
+```text
+~/.local/share/ldev/service.env
+```
+
+The file uses simple `KEY=value` lines and may also use `export KEY=value`.
+Explicit process environment variables take precedence over file values. This
+is the recommended place to persist service-wide settings such as:
+
+```bash
+LDEV_HOST_SUFFIX=macstudio.lcl
+LDEV_TRAEFIK_HTTP_PORT=8080
+```
+
+Set `LDEV_ENV_FILE=/path/to/service.env` to use a different file.
+
 ## Configuration
 
 Environment variables:
@@ -391,6 +411,7 @@ Environment variables:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LDEV_HOME` | `~/.local/share/ldev` | State and generated file root. |
+| `LDEV_ENV_FILE` | `$LDEV_HOME/service.env` | Optional service defaults file loaded by CLI, REST API, and MCP entrypoints. |
 | `LDEV_STATE` | `$LDEV_HOME/state.json` | Registry state file. |
 | `LDEV_BIND_HOST` | `127.0.0.1` | REST API bind host. |
 | `LDEV_API_PORT` | `3377` | REST API port. |

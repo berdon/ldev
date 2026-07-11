@@ -1,9 +1,10 @@
 "use strict";
 
 const { createServer } = require("./http");
-const { resolveConfig } = require("./config");
+const { loadServiceEnv, resolveConfig } = require("./config");
 
 async function main() {
+  loadServiceEnv();
   const config = resolveConfig();
   const server = createServer(config);
   server.listen(config.apiPort, config.bindHost, () => {

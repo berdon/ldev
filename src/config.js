@@ -6,10 +6,32 @@ const path = require("node:path");
 
 const DEFAULT_ROOT = path.join(os.homedir(), ".local", "share", "ldev");
 
+function loadServiceEnv(env = process.env) {
+  const root = env.LDEV_HOME || DEFAULT_ROOT;
+  const envPath = env.LDEV_ENV_FILE || path.join(root, "service.env");
+  if (!fs.existsSync(envPath)) {
+    return { path: envPath, loaded: false, values: [] };
+  }
+  const loaded = [];
+  const raw = fs.readFileSync(envPath, "utf8");
+  for (const [lineIndex, line] of raw.split(/\r?\n/).entries()) {
+    const parsed = parseEnvLine(line, lineIndex + 1, envPath);
+    if (!parsed) {
+      continue;
+    }
+    if (env[parsed.key] === undefined) {
+      env[parsed.key] = parsed.value;
+      loaded.push(parsed.key);
+    }
+  }
+  return { path: envPath, loaded: true, values: loaded };
+}
+
 function resolveConfig(env = process.env) {
   const root = env.LDEV_HOME || DEFAULT_ROOT;
   return {
     root,
+    serviceEnvPath: env.LDEV_ENV_FILE || path.join(root, "service.env"),
     statePath: env.LDEV_STATE || path.join(root, "state.json"),
     pidPath: env.LDEV_TRAEFIK_PID || path.join(root, "traefik", "traefik.pid"),
     traefikLogPath:
@@ -37,6 +59,7 @@ function resolveConfig(env = process.env) {
 
 function ensureDirectories(config) {
   for (const filePath of [
+    config.serviceEnvPath,
     config.statePath,
     config.pidPath,
     config.traefikLogPath,
@@ -45,8 +68,47 @@ function ensureDirectories(config) {
     config.pluginConfigPath,
     config.piholeConfigPath
   ]) {
+    if (!filePath) {
+      continue;
+    }
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
   }
+}
+
+function parseEnvLine(line, lineNumber, filePath) {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith("#")) {
+    return null;
+  }
+  const withoutExport = trimmed.startsWith("export ") ? trimmed.slice("export ".length).trim() : trimmed;
+  const equalsIndex = withoutExport.indexOf("=");
+  if (equalsIndex <= 0) {
+    throw new Error(`Invalid env line ${lineNumber} in ${filePath}: expected KEY=value`);
+  }
+  const key = withoutExport.slice(0, equalsIndex).trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+    throw new Error(`Invalid env key on line ${lineNumber} in ${filePath}: ${key}`);
+  }
+  return {
+    key,
+    value: unquoteEnvValue(withoutExport.slice(equalsIndex + 1).trim())
+  };
+}
+
+function unquoteEnvValue(value) {
+  if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
+    return value.slice(1, -1);
+  }
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    return value
+      .slice(1, -1)
+      .replace(/\\n/g, "\n")
+      .replace(/\\r/g, "\r")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+  }
+  return value;
 }
 
 function parseInteger(value, fallback) {
@@ -63,5 +125,7 @@ function parseInteger(value, fallback) {
 module.exports = {
   DEFAULT_ROOT,
   ensureDirectories,
+  loadServiceEnv,
+  parseEnvLine,
   resolveConfig
 };

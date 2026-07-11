@@ -12,6 +12,15 @@ Default endpoints:
 - Traefik routes: `http://<thing>.ldev.localhost:8080`
 - State root: `~/.local/share/ldev`
 
+Service-wide environment defaults may be persisted in:
+
+```text
+~/.local/share/ldev/service.env
+```
+
+Use this file for durable settings such as `LDEV_HOST_SUFFIX`; do not rely on
+hand-edited Homebrew service plists for persistent ldev configuration.
+
 ## Install The REST API As A LaunchAgent
 
 From this repository:
