@@ -265,7 +265,10 @@ Plugins let `ldev` run integrations after thing lifecycle changes:
 
 If a plugin hook fails, `ldev` rolls registry state and generated Traefik files
 back to their previous state. This keeps the registry from claiming a route
-that an integration failed to provision.
+that an integration failed to provision. The built-in Pi-hole plugin treats
+duplicate host-record responses during `onUpdate` as recoverable: it deletes
+the conflicting host record and retries the add once so local route refreshes
+can repair stale DNS state.
 
 Create default plugin configuration files:
 
@@ -412,6 +415,9 @@ is the recommended place to persist service-wide settings such as:
 LDEV_HOST_SUFFIX=macstudio.lcl
 LDEV_TRAEFIK_HTTP_PORT=8080
 ```
+
+When `LDEV_TRAEFIK_HTTP_PORT=80`, registered thing URLs are formatted as
+`http://<thing>.<suffix>` without an explicit port.
 
 Set `LDEV_ENV_FILE=/path/to/service.env` to use a different file.
 

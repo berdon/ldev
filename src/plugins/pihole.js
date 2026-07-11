@@ -23,10 +23,31 @@ async function updateRecord(config, previousThing, thing) {
   const previousRecord = recordForThing(config, previousThing);
   const nextRecord = recordForThing(config, thing);
   if (previousRecord.domain === nextRecord.domain && previousRecord.ip === nextRecord.ip) {
-    return syncRecord(config, thing, "add");
+    return reconcileRecord(config, nextRecord, null);
   }
   await syncRecord(config, previousThing, "delete");
-  return syncRecord(config, thing, "add");
+  return reconcileRecord(config, nextRecord, previousRecord);
+}
+
+async function reconcileRecord(config, record, previousRecord) {
+  if (config.dryRun) {
+    return { action: "add", skipped: true, reason: "dry-run" };
+  }
+  try {
+    return await syncRecordForRecord(config, record, "add");
+  } catch (error) {
+    if (!isRecoverableConflict(error)) {
+      throw error;
+    }
+    await syncRecordForRecord(config, record, "delete");
+    const result = await syncRecordForRecord(config, record, "add");
+    return {
+      ...result,
+      reconciled: true,
+      previousRecord,
+      recoveredFrom: error.message
+    };
+  }
 }
 
 async function syncRecord(config, thing, action) {
@@ -34,6 +55,10 @@ async function syncRecord(config, thing, action) {
     return { action, skipped: true, reason: "dry-run" };
   }
   const record = recordForThing(config, thing);
+  return syncRecordForRecord(config, record, action);
+}
+
+async function syncRecordForRecord(config, record, action) {
   if ((config.apiVersion || "v6") === "v6") {
     return syncRecordV6(config, record, action);
   }
@@ -217,7 +242,10 @@ function sendHttpRequest(request) {
         });
         res.on("end", () => {
           if (!request.expectedStatus.includes(res.statusCode)) {
-            reject(new Error(`Pi-hole request failed with HTTP ${res.statusCode}: ${body.slice(0, 300)}`));
+            const error = new Error(`Pi-hole request failed with HTTP ${res.statusCode}: ${body.slice(0, 300)}`);
+            error.statusCode = res.statusCode;
+            error.body = body;
+            reject(error);
             return;
           }
           resolve({ statusCode: res.statusCode, body });
@@ -235,6 +263,14 @@ function sendHttpRequest(request) {
   });
 }
 
+function isRecoverableConflict(error) {
+  if (error && error.statusCode === 409) {
+    return true;
+  }
+  const message = `${error && error.message ? error.message : ""}\n${error && error.body ? error.body : ""}`;
+  return /\b(already exists|conflict|duplicate|existing)\b/i.test(message);
+}
+
 function runCommand(command, record, action) {
   const result = childProcess.spawnSync(command, {
     shell: true,
@@ -249,7 +285,10 @@ function runCommand(command, record, action) {
     }
   });
   if (result.status !== 0) {
-    throw new Error(`Pi-hole command failed: ${result.stderr.trim() || result.status}`);
+    const error = new Error(`Pi-hole command failed: ${result.stderr.trim() || result.status}`);
+    error.stderr = result.stderr;
+    error.status = result.status;
+    throw error;
   }
   return { status: result.status, stdout: result.stdout.trim() };
 }
@@ -310,6 +349,7 @@ module.exports = {
   buildRequest,
   buildV6HostRequest,
   createPiholePlugin,
+  isRecoverableConflict,
   recordForThing,
   writeDefaultPiholeConfig
 };

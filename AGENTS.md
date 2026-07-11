@@ -9,7 +9,7 @@ Traefik reverse-proxy routes.
 Default endpoints:
 
 - REST API: `http://127.0.0.1:3377`
-- Traefik routes: `http://<thing>.ldev.localhost:8080`
+- Traefik routes: `http://<thing>.ldev.localhost:8080` by default; set `LDEV_TRAEFIK_HTTP_PORT=80` for default HTTP.
 - State root: `~/.local/share/ldev`
 
 Service-wide environment defaults may be persisted in:
@@ -138,7 +138,7 @@ bin/ldev add macro360 --port 5173
 Open it through Traefik:
 
 ```text
-http://macro360.ldev.localhost:8080
+http://macro360.ldev.localhost:8080 by default, or http://macro360.ldev.localhost when `LDEV_TRAEFIK_HTTP_PORT=80`
 ```
 
 Update a thing when its local port, target host, or routed host changes:

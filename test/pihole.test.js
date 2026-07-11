@@ -2,7 +2,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildRequest, buildV6HostRequest, recordForThing } = require("../src/plugins/pihole");
+const {
+  buildRequest,
+  buildV6HostRequest,
+  isRecoverableConflict,
+  recordForThing
+} = require("../src/plugins/pihole");
 
 test("builds Pi-hole v6 DNS host requests", () => {
   const record = {
@@ -71,4 +76,17 @@ test("builds Pi-hole v5 custom DNS delete requests", () => {
     request.url.toString(),
     "http://pihole.local/admin/api.php?customdns&action=delete&domain=app.example.test&ip=10.0.0.2"
   );
+});
+
+test("recognizes recoverable Pi-hole duplicate host errors", () => {
+  const conflict = new Error("Pi-hole request failed with HTTP 409: already exists");
+  conflict.statusCode = 409;
+  assert.equal(isRecoverableConflict(conflict), true);
+
+  const duplicate = new Error("Pi-hole request failed with HTTP 400: duplicate entry");
+  assert.equal(isRecoverableConflict(duplicate), true);
+
+  const authFailure = new Error("Pi-hole request failed with HTTP 401: unauthorized");
+  authFailure.statusCode = 401;
+  assert.equal(isRecoverableConflict(authFailure), false);
 });

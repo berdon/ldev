@@ -62,7 +62,7 @@ function createManager(config = resolveConfig()) {
       targetHost,
       targetPort,
       allowInUse: Boolean(input.allowInUse),
-      url: `http://${host}:${config.traefikHttpPort}`,
+      url: formatRouteUrl(host, config.traefikHttpPort),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -120,7 +120,7 @@ function createManager(config = resolveConfig()) {
       targetPort,
       allowInUse:
         input.allowInUse === undefined ? existing.allowInUse : Boolean(input.allowInUse),
-      url: `http://${host}:${config.traefikHttpPort}`,
+      url: formatRouteUrl(host, config.traefikHttpPort),
       updatedAt: new Date().toISOString()
     };
     if (portChanged) {
@@ -369,8 +369,13 @@ function parsePort(value) {
   return port;
 }
 
+function formatRouteUrl(host, port) {
+  return port === 80 ? `http://${host}` : `http://${host}:${port}`;
+}
+
 module.exports = {
   createManager,
+  formatRouteUrl,
   normalizeName,
   parsePort
 };

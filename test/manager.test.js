@@ -46,6 +46,18 @@ test("adds a thing, reserves its port, and renders Traefik config", async () => 
   assert.equal(state.portReservations["65432"].owner, "demo");
 });
 
+test("omits explicit port from route URLs when Traefik uses port 80", async () => {
+  const config = { ...testConfig(), traefikHttpPort: 80 };
+  const manager = createManager(config);
+
+  const thing = await manager.addThing({
+    name: "web",
+    targetPort: 65433
+  });
+
+  assert.equal(thing.url, "http://web.ldev.localhost");
+});
+
 test("render returns direct Traefik runtime paths without compose artifacts", () => {
   const config = testConfig();
   const manager = createManager(config);
@@ -132,6 +144,54 @@ test("runs enabled Pi-hole plugin hooks in dry-run mode", async () => {
 
   const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
   assert.equal(state.things["dns-demo"], undefined);
+});
+
+test("rewrites Pi-hole records when update add reports a duplicate", async () => {
+  const config = testConfig();
+  const logPath = path.join(config.root, "pihole-actions.json");
+  const commandPath = path.join(config.root, "pihole-command.js");
+  fs.writeFileSync(
+    commandPath,
+    `const fs = require("node:fs");
+const logPath = process.argv[2];
+const actions = fs.existsSync(logPath) ? JSON.parse(fs.readFileSync(logPath, "utf8")) : [];
+const entry = {
+  action: process.env.LDEV_PIHOLE_ACTION,
+  domain: process.env.LDEV_PIHOLE_DOMAIN,
+  ip: process.env.LDEV_PIHOLE_IP
+};
+actions.push(entry);
+fs.writeFileSync(logPath, JSON.stringify(actions));
+if (entry.action === "add" && entry.domain === "dns-demo.ldev.localhost" && actions.filter((item) => item.action === "add" && item.domain === entry.domain).length === 2) {
+  console.error("duplicate entry");
+  process.exit(1);
+}
+`
+  );
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      plugins: {
+        pihole: {
+          enabled: true,
+          command: `${process.execPath} ${commandPath} ${logPath}`
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  await manager.addThing({ name: "dns-demo", targetPort: 65424 });
+  const updated = await manager.updateThing("dns-demo", { targetPort: 65424 });
+
+  assert.equal(updated.url, "http://dns-demo.ldev.localhost:8080");
+  assert.deepEqual(JSON.parse(fs.readFileSync(logPath, "utf8")), [
+    { action: "add", domain: "dns-demo.ldev.localhost", ip: "127.0.0.1" },
+    { action: "add", domain: "dns-demo.ldev.localhost", ip: "127.0.0.1" },
+    { action: "delete", domain: "dns-demo.ldev.localhost", ip: "127.0.0.1" },
+    { action: "add", domain: "dns-demo.ldev.localhost", ip: "127.0.0.1" }
+  ]);
 });
 
 test("rolls back state when a plugin hook fails", async () => {
