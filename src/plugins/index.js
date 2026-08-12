@@ -91,9 +91,21 @@ function normalizeRequestPolicy(policy) {
   if (!policy || typeof policy !== "object") {
     return { modes: ["draw", "specific"], drawStrategy: "first-available" };
   }
+  const modes = Array.isArray(policy.modes) && policy.modes.length
+    ? policy.modes
+    : ["draw", "specific"];
+  for (const mode of modes) {
+    if (!["draw", "specific"].includes(mode)) {
+      throw new Error(`Unsupported resource request mode: ${mode}`);
+    }
+  }
+  const drawStrategy = policy.drawStrategy || "first-available";
+  if (!["first-available", "random"].includes(drawStrategy)) {
+    throw new Error(`Unsupported resource draw strategy: ${drawStrategy}`);
+  }
   return {
-    modes: Array.isArray(policy.modes) && policy.modes.length ? policy.modes : ["draw", "specific"],
-    drawStrategy: policy.drawStrategy || "first-available"
+    modes,
+    drawStrategy
   };
 }
 
@@ -125,7 +137,7 @@ function mergeResourceTypes(types) {
     };
     const itemIds = new Set(existing.items.map((item) => item.id));
     existing.description = existing.description || type.description || "";
-    existing.requestPolicy = type.requestPolicy || existing.requestPolicy;
+    existing.requestPolicy = normalizeRequestPolicy(type.requestPolicy || existing.requestPolicy);
     existing.defaultMode = existing.defaultMode || type.defaultMode || "";
     for (const item of normalizeResourceItems(type.items || [])) {
       if (!itemIds.has(item.id)) {

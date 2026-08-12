@@ -87,9 +87,10 @@ test("routes resource lease HTTP endpoints", async () => {
     manager,
     "POST",
     new URL("http://localhost/api/resources/leases"),
-    { type: "vonage-number", owner: "agent-a" }
+    { type: "vonage-number", mode: "draw", owner: "agent-a" }
   );
   assert.equal(leased.resourceLease.resourceId, "+15551230001");
+  assert.equal(leased.resourceLease.requestMode, "draw");
 
   const returned = await route(
     manager,

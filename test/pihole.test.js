@@ -8,7 +8,7 @@ const {
   isRecoverableConflict,
   recordForThing
 } = require("../src/plugins/pihole");
-const { normalizePluginRequests } = require("../src/plugins");
+const { mergeResourceTypes, normalizeConfiguredResources, normalizePluginRequests } = require("../src/plugins");
 
 test("builds Pi-hole v6 DNS host requests", () => {
   const record = {
@@ -128,4 +128,69 @@ test("rejects multiple DNS providers", () => {
     }),
     /only one DNS provider/i
   );
+});
+
+test("normalizes configured resource request policies", () => {
+  assert.deepEqual(normalizeConfiguredResources({
+    "vonage-number": {
+      requestPolicy: { modes: ["draw", "specific"], drawStrategy: "random" },
+      defaultMode: "draw",
+      items: ["+15551230001"]
+    }
+  }), [
+    {
+      type: "vonage-number",
+      description: "",
+      requestPolicy: { modes: ["draw", "specific"], drawStrategy: "random" },
+      defaultMode: "draw",
+      items: [{ id: "+15551230001", value: "+15551230001", metadata: {} }]
+    }
+  ]);
+});
+
+test("rejects unsupported resource request policies", () => {
+  assert.throws(
+    () => normalizeConfiguredResources({
+      device: {
+        requestPolicy: { modes: ["lease"] },
+        items: ["iphone-1"]
+      }
+    }),
+    /Unsupported resource request mode/
+  );
+  assert.throws(
+    () => normalizeConfiguredResources({
+      device: {
+        requestPolicy: { drawStrategy: "round-robin" },
+        items: ["iphone-1"]
+      }
+    }),
+    /Unsupported resource draw strategy/
+  );
+});
+
+test("merges plugin-provided resource request policies", () => {
+  assert.deepEqual(mergeResourceTypes([
+    {
+      type: "hardware-lab",
+      requestPolicy: { modes: ["specific"], drawStrategy: "first-available" },
+      defaultMode: "specific",
+      items: ["bench-1"]
+    },
+    {
+      type: "hardware-lab",
+      items: ["bench-2"]
+    }
+  ]), [
+    {
+      type: "hardware-lab",
+      description: "",
+      requestPolicy: { modes: ["specific"], drawStrategy: "first-available" },
+      defaultMode: "specific",
+      items: [
+        { id: "bench-1", value: "bench-1", metadata: {} },
+        { id: "bench-2", value: "bench-2", metadata: {} }
+      ]
+    }
+  ]);
 });
