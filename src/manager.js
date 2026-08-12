@@ -7,8 +7,14 @@ const { resolveConfig } = require("./config");
 const { assertPortAvailable, assertValidPort } = require("./ports");
 const { loadState, saveState } = require("./state");
 const { writeTraefikFiles } = require("./traefik");
-const { runHook, writeDefaultPluginConfig } = require("./plugins");
+const { loadResourceTypes, runHook, writeDefaultPluginConfig } = require("./plugins");
 const { writeDefaultPiholeConfig } = require("./plugins/pihole");
+const {
+  listResources: listResourceItems,
+  listResourceTypes,
+  requestResource: leaseResource,
+  returnResource: releaseResource
+} = require("./resources");
 
 function createManager(config = resolveConfig()) {
   return {
@@ -20,6 +26,10 @@ function createManager(config = resolveConfig()) {
     removeThing,
     reservePort,
     releasePort,
+    listResourceTypes: listResourcesTypesCommand,
+    listResources,
+    requestResource,
+    returnResource,
     initPluginConfig,
     render,
     traefikUp,
@@ -203,6 +213,30 @@ function createManager(config = resolveConfig()) {
     delete state.portReservations[String(parsed)];
     saveState(config, state);
     return existing;
+  }
+
+  function listResourcesTypesCommand() {
+    const state = loadState(config);
+    return listResourceTypes(loadResourceTypes(config), state.resourceLeases);
+  }
+
+  function listResources(input = {}) {
+    const state = loadState(config);
+    return listResourceItems(loadResourceTypes(config), state.resourceLeases, input.type);
+  }
+
+  function requestResource(input) {
+    const state = loadState(config);
+    const lease = leaseResource(loadResourceTypes(config), state.resourceLeases, input);
+    saveState(config, state);
+    return lease;
+  }
+
+  function returnResource(input) {
+    const state = loadState(config);
+    const lease = releaseResource(state.resourceLeases, input);
+    saveState(config, state);
+    return lease;
   }
 
   function initPluginConfig() {

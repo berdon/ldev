@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { formatPretty, parseGlobalOptions } = require("../src/cli");
+const { formatPretty, parseGlobalOptions, shellQuote } = require("../src/cli");
 
 test("formats thing lists as a readable table", () => {
   const output = formatPretty(
@@ -32,4 +32,28 @@ test("parses global json flag without passing it to command args", () => {
     json: true,
     args: ["list"]
   });
+});
+
+test("formats resource type lists", () => {
+  const output = formatPretty(
+    {
+      resourceTypes: [
+        {
+          type: "vonage-number",
+          available: 1,
+          leased: 1,
+          total: 2
+        }
+      ]
+    },
+    "resource-types"
+  );
+
+  assert.match(output, /Type\s+Available\s+Leased\s+Total/);
+  assert.match(output, /vonage-number\s+1\s+1\s+2/);
+});
+
+test("quotes installer paths for shell execution", () => {
+  assert.equal(shellQuote("/tmp/ldev install/test"), "'/tmp/ldev install/test'");
+  assert.equal(shellQuote("/tmp/ldev's/test"), "'/tmp/ldev'\\''s/test'");
 });

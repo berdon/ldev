@@ -103,7 +103,7 @@ Logs:
 
 `ldev` renders Traefik files from registry state and runs the local `traefik`
 binary directly. Install Traefik separately or set `LDEV_TRAEFIK_BIN` to an
-executable path. `ldev render`, `ldev up`, and the LaunchDaemon installer
+executable path. `ldev traefik render`, `ldev traefik up`, and the LaunchDaemon installer
 ensure a self-signed wildcard certificate exists under
 `$LDEV_HOME/traefik/certs/`; existing cert/key files are preserved. On macOS,
 ldev adds the generated certificate to the login keychain as a trusted SSL root
@@ -126,8 +126,8 @@ config should use `plugins.dns.provider = "pihole"`.
 Start Traefik with:
 
 ```bash
-bin/ldev render
-bin/ldev up
+bin/ldev traefik render
+bin/ldev traefik up
 ```
 
 Generated files default to:
@@ -142,7 +142,7 @@ Generated files default to:
 Stop Traefik:
 
 ```bash
-bin/ldev down
+bin/ldev traefik down
 ```
 
 ## Developer Workflow
@@ -150,7 +150,7 @@ bin/ldev down
 Before starting a local dev server, reserve a port:
 
 ```bash
-bin/ldev reserve-port --port 5173 --owner macro360 --purpose vite-dev-server
+bin/ldev port reserve --port 5173 --owner macro360 --purpose vite-dev-server
 ```
 
 Then start your dev server on that port.
@@ -158,13 +158,13 @@ Then start your dev server on that port.
 If a service is already running and you want `ldev` to adopt it intentionally:
 
 ```bash
-bin/ldev add macro360 --port 5173 --allow-in-use
+bin/ldev thing add macro360 --port 5173 --allow-in-use
 ```
 
 For the safer default path, register the thing before starting the service:
 
 ```bash
-bin/ldev add macro360 --port 5173
+bin/ldev thing add macro360 --port 5173
 ```
 
 Open it through Traefik:
@@ -177,25 +177,38 @@ https://macro360.ldev.localhost by default, or https://macro360.ldev.localhost:<
 Update a thing when its local port, target host, or routed host changes:
 
 ```bash
-bin/ldev update macro360 --port 3000 --route-host macro360.ldev.localhost
+bin/ldev thing update macro360 --port 3000 --route-host macro360.ldev.localhost
 ```
 
 List registered things:
 
 ```bash
-bin/ldev list
+bin/ldev thing list
 ```
 
 Remove a thing and release its owned port reservation:
 
 ```bash
-bin/ldev remove macro360
+bin/ldev thing remove macro360
 ```
 
 Release a manual reservation:
 
 ```bash
-bin/ldev release-port 5173
+bin/ldev port release 5173
+```
+
+## Resource Pools
+
+Use resource pools for finite shared development resources that are not ports,
+such as phone numbers, devices, test accounts, or hardware slots. Types can be
+defined by plugins or statically in `$LDEV_HOME/plugins/config.json` under
+`resources`. Agents should lease before use and return when done:
+
+```bash
+bin/ldev resource request vonage-number --owner agent-a --purpose sms-test
+bin/ldev resource list --type vonage-number
+bin/ldev resource return --lease 'vonage-number:+15551230001:...'
 ```
 
 ## REST API
@@ -246,6 +259,10 @@ Tools:
 - `ldev_remove_thing`
 - `ldev_reserve_port`
 - `ldev_release_port`
+- `ldev_list_resource_types`
+- `ldev_list_resources`
+- `ldev_request_resource`
+- `ldev_return_resource`
 - `ldev_render_traefik`
 - `ldev_init_plugin_config`
 
@@ -262,10 +279,14 @@ Use `--json` when an agent needs JSON from an interactive shell.
 - `onUpdate`
 - `onDelete`
 
+Plugins can also expose finite shared resource pools through a `resourceTypes`
+array. Static pools can be configured under top-level `resources` in
+`$LDEV_HOME/plugins/config.json`.
+
 Initialize plugin config:
 
 ```bash
-bin/ldev plugins init
+bin/ldev plugin init
 ```
 
 Default config files:
@@ -312,8 +333,9 @@ If a plugin hook fails, `ldev` rolls back registry state and Traefik config.
 
 - Use `ldev` before hosting a local web app, API, MCP server, or dashboard.
 - Do not claim a port only in notes; reserve it through `ldev`.
-- Prefer `ldev add <name> --port <port>` before starting a new service.
-- Use `ldev update <name>` when moving a service to a new port or routed host.
+- Prefer `ldev thing add <name> --port <port>` before starting a new service.
+- Use `ldev thing update <name>` when moving a service to a new port or routed host.
+- Use `ldev resource request <type> --owner <agent>` before consuming a finite shared resource.
 - Use `--allow-in-use` only when adopting a service that is already running.
 - Keep thing names lowercase DNS labels, such as `macro360`, `mcs`, or
   `agent-demo`.

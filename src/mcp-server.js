@@ -73,6 +73,47 @@ const TOOLS = [
     }
   },
   {
+    name: "ldev_list_resource_types",
+    description: "List generic ldev resource pools and availability.",
+    inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "ldev_list_resources",
+    description: "List generic ldev resources and active leases.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "ldev_request_resource",
+    description: "Lease an available generic resource.",
+    inputSchema: {
+      type: "object",
+      required: ["type", "owner"],
+      properties: {
+        type: { type: "string" },
+        id: { type: "string" },
+        owner: { type: "string" },
+        purpose: { type: "string" }
+      }
+    }
+  },
+  {
+    name: "ldev_return_resource",
+    description: "Return a leased generic resource.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        leaseId: { type: "string" },
+        type: { type: "string" },
+        id: { type: "string" }
+      }
+    }
+  },
+  {
     name: "ldev_render_traefik",
     description: "Regenerate Traefik static and dynamic configuration files.",
     inputSchema: { type: "object", properties: {} }
@@ -146,6 +187,14 @@ async function callTool(manager, name, args) {
       return { reservation: await manager.reservePort(args) };
     case "ldev_release_port":
       return { reservation: manager.releasePort(args.port) };
+    case "ldev_list_resource_types":
+      return { resourceTypes: manager.listResourceTypes() };
+    case "ldev_list_resources":
+      return { resources: manager.listResources(args) };
+    case "ldev_request_resource":
+      return { resourceLease: manager.requestResource(args) };
+    case "ldev_return_resource":
+      return { resourceLease: manager.returnResource(args) };
     case "ldev_render_traefik":
       return manager.render();
     case "ldev_init_plugin_config":

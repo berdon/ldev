@@ -10,6 +10,7 @@ function emptyState() {
     schemaVersion: CURRENT_SCHEMA,
     things: {},
     portReservations: {},
+    resourceLeases: {},
     updatedAt: new Date(0).toISOString()
   };
 }
@@ -45,6 +46,10 @@ function normalizeState(state) {
     portReservations:
       state && state.portReservations && typeof state.portReservations === "object"
         ? state.portReservations
+        : {},
+    resourceLeases:
+      state && state.resourceLeases && typeof state.resourceLeases === "object"
+        ? state.resourceLeases
         : {},
     updatedAt:
       state && typeof state.updatedAt === "string"

@@ -68,6 +68,25 @@ async function route(manager, method, url, body) {
       )
     };
   }
+  if (method === "GET" && url.pathname === "/api/resources/types") {
+    return { resourceTypes: manager.listResourceTypes() };
+  }
+  if (method === "GET" && url.pathname === "/api/resources") {
+    return { resources: manager.listResources({ type: url.searchParams.get("type") || undefined }) };
+  }
+  if (method === "POST" && url.pathname === "/api/resources/leases") {
+    return { resourceLease: manager.requestResource(body || {}) };
+  }
+  if (method === "DELETE" && url.pathname.startsWith("/api/resources/leases/")) {
+    return {
+      resourceLease: manager.returnResource({
+        leaseId: decodeURIComponent(url.pathname.slice("/api/resources/leases/".length))
+      })
+    };
+  }
+  if (method === "POST" && url.pathname === "/api/resources/return") {
+    return { resourceLease: manager.returnResource(body || {}) };
+  }
   if (method === "POST" && url.pathname === "/api/traefik/render") {
     return manager.render();
   }

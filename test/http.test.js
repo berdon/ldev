@@ -63,3 +63,39 @@ test("routes POST /mcp to MCP JSON-RPC handling", async () => {
   assert.equal(response.id, 2);
   assert.match(response.result.content[0].text, /"things": \[\]/);
 });
+
+test("routes resource lease HTTP endpoints", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ldev-http-test-"));
+  const config = testConfig(root);
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        "vonage-number": {
+          items: ["+15551230001"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  const types = await route(manager, "GET", new URL("http://localhost/api/resources/types"), null);
+  assert.equal(types.resourceTypes[0].type, "vonage-number");
+
+  const leased = await route(
+    manager,
+    "POST",
+    new URL("http://localhost/api/resources/leases"),
+    { type: "vonage-number", owner: "agent-a" }
+  );
+  assert.equal(leased.resourceLease.resourceId, "+15551230001");
+
+  const returned = await route(
+    manager,
+    "DELETE",
+    new URL(`http://localhost/api/resources/leases/${encodeURIComponent(leased.resourceLease.id)}`),
+    null
+  );
+  assert.equal(returned.resourceLease.id, leased.resourceLease.id);
+});

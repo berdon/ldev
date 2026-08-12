@@ -24,6 +24,18 @@ async function runHook(config, hookName, context) {
   return results;
 }
 
+function loadResourceTypes(config) {
+  const pluginConfig = readJsonIfExists(config.pluginConfigPath, { plugins: {}, resources: {} });
+  const configured = normalizeConfiguredResources(pluginConfig.resources);
+  const provided = [];
+  for (const plugin of loadPlugins(config)) {
+    if (Array.isArray(plugin.resourceTypes)) {
+      provided.push(...plugin.resourceTypes);
+    }
+  }
+  return mergeResourceTypes([...configured, ...provided]);
+}
+
 function loadPlugins(config) {
   const pluginConfig = readJsonIfExists(config.pluginConfigPath, { plugins: {} });
   const requested = pluginConfig.plugins && typeof pluginConfig.plugins === "object"
@@ -60,6 +72,54 @@ function readJsonIfExists(filePath, fallback) {
     }
     throw new Error(`Unable to read plugin config ${filePath}: ${error.message}`);
   }
+}
+
+function normalizeConfiguredResources(resources) {
+  if (!resources || typeof resources !== "object") {
+    return [];
+  }
+  return Object.entries(resources).map(([type, definition]) => ({
+    type,
+    description: definition.description || "",
+    items: normalizeResourceItems(definition.items || definition.values || [])
+  }));
+}
+
+function normalizeResourceItems(items) {
+  return items.map((item) => {
+    if (typeof item === "string") {
+      return { id: item, value: item, metadata: {} };
+    }
+    return {
+      id: String(item.id || item.value || ""),
+      value: item.value === undefined ? item.id : item.value,
+      metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : {}
+    };
+  }).filter((item) => item.id);
+}
+
+function mergeResourceTypes(types) {
+  const merged = new Map();
+  for (const type of types) {
+    if (!type || !type.type) {
+      continue;
+    }
+    const existing = merged.get(type.type) || {
+      type: type.type,
+      description: "",
+      items: []
+    };
+    const itemIds = new Set(existing.items.map((item) => item.id));
+    existing.description = existing.description || type.description || "";
+    for (const item of normalizeResourceItems(type.items || [])) {
+      if (!itemIds.has(item.id)) {
+        existing.items.push(item);
+        itemIds.add(item.id);
+      }
+    }
+    merged.set(type.type, existing);
+  }
+  return Array.from(merged.values()).sort((a, b) => a.type.localeCompare(b.type));
 }
 
 function normalizePluginRequests(requested) {
@@ -102,7 +162,8 @@ function writeDefaultPluginConfig(config) {
             requireWritable: false
           }
         }
-      }
+      },
+      resources: {}
     }, null, 2)}\n`,
     { mode: 0o600 }
   );
@@ -111,6 +172,8 @@ function writeDefaultPluginConfig(config) {
 
 module.exports = {
   loadPlugins,
+  loadResourceTypes,
+  mergeResourceTypes,
   normalizePluginRequests,
   runHook,
   writeDefaultPluginConfig

@@ -34,7 +34,7 @@ controls through a CLI, REST API, and MCP stdio server.
 - **Local HTTPS**: generate an idempotent self-signed wildcard certificate and
   route the same things on port 443, trusting the certificate in the macOS
   login keychain when possible.
-- **No containers required**: `ldev up` runs the local `traefik` binary
+- **No containers required**: `ldev traefik up` runs the local `traefik` binary
   directly.
 - **Automation friendly**: use the REST API or MCP tools from coding agents.
 - **Human friendly CLI**: TTY sessions print readable summaries; scripts and
@@ -87,13 +87,13 @@ brew services start ldev
 Start Traefik:
 
 ```bash
-ldev up
+ldev traefik up
 ```
 
 Register a service before starting it:
 
 ```bash
-ldev add app --port 5173
+ldev thing add app --port 5173
 ```
 
 Start your app on port `5173`, then open:
@@ -106,25 +106,25 @@ https://app.ldev.localhost
 If the service is already running and you want to adopt it intentionally:
 
 ```bash
-ldev add app --port 5173 --allow-in-use
+ldev thing add app --port 5173 --allow-in-use
 ```
 
 List registered environments:
 
 ```bash
-ldev list
+ldev thing list
 ```
 
 Remove a registered environment:
 
 ```bash
-ldev remove app
+ldev thing remove app
 ```
 
 Update a registered environment:
 
 ```bash
-ldev update app --port 3000 --route-host app.ldev.localhost
+ldev thing update app --port 3000 --route-host app.ldev.localhost
 ```
 
 ## Core Concepts
@@ -144,19 +144,50 @@ A reservation claims a local port for a named owner. Use reservations when you
 want to coordinate port usage before a service is ready to route.
 
 ```bash
-ldev reserve-port --port 5173 --owner app --purpose vite-dev-server
+ldev port reserve --port 5173 --owner app --purpose vite-dev-server
 ```
 
 Release a manual reservation:
 
 ```bash
-ldev release-port 5173
+ldev port release 5173
 ```
+
+### Resource Pools
+
+Resource pools coordinate finite local development resources that are not
+ports, such as phone numbers, test accounts, attached devices, or hardware
+slots. Resource types can come from plugin-provided definitions or from static
+config in `$LDEV_HOME/plugins/config.json`:
+
+```json
+{
+  "resources": {
+    "vonage-number": {
+      "description": "Shared Vonage SMS test numbers",
+      "items": [
+        "+15551230001",
+        "+15551230002"
+      ]
+    }
+  }
+}
+```
+
+Agents request and return leases through ldev:
+
+```bash
+ldev resource request vonage-number --owner agent-a --purpose sms-test
+ldev resource list --type vonage-number
+ldev resource return --lease 'vonage-number:+15551230001:...'
+```
+
+While a resource is leased, another caller cannot lease that same item.
 
 ### Traefik
 
 `ldev` renders Traefik static and dynamic configuration from registry state.
-It does not require Docker. `ldev render`, `ldev up`, and the LaunchDaemon
+It does not require Docker. `ldev traefik render`, `ldev traefik up`, and the LaunchDaemon
 installer ensure a local self-signed certificate exists under
 `$LDEV_HOME/traefik/certs/` unless `LDEV_TRAEFIK_CERT` and `LDEV_TRAEFIK_KEY`
 override the paths. HTTPS listens on `LDEV_TRAEFIK_HTTPS_PORT`, default `443`.
@@ -166,18 +197,18 @@ trusted SSL root so system browsers trust local ldev routes. Set
 keychain. The TLS route uses ALPN `http/1.1` only so WebSocket upgrade flows
 are not negotiated onto HTTP/2.
 
-`ldev up` starts the local `traefik` binary, writes a PID file, writes a log
+`ldev traefik up` starts the local `traefik` binary, writes a PID file, writes a log
 file, and verifies that Traefik is listening before returning.
 
 Stop Traefik:
 
 ```bash
-ldev down
+ldev traefik down
 ```
 
 ### DNS
 
-`ldev plugins init` and the LaunchDaemon installer create default plugin config
+`ldev plugin init` and the LaunchDaemon installer create default plugin config
 under `$LDEV_HOME/plugins/`. The default DNS provider is `hosts`, which manages
 registered routes inside a bounded `# ldev managed hosts` block in `/etc/hosts`.
 Because the LaunchDaemon runs as root, the default provider can update
@@ -210,17 +241,26 @@ but new installs should use `plugins.dns.provider`.
 ## CLI Reference
 
 ```text
-ldev list
-ldev add <name> --port <local-port> [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
-ldev update <name> [--port <local-port>] [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
-ldev remove <name>
-ldev reserve-port --port <port> --owner <name> [--purpose text] [--host 127.0.0.1]
-ldev release-port <port>
-ldev plugins init
-ldev render
-ldev up
-ldev down
+ldev install
+ldev thing list
+ldev thing add <name> --port <local-port> [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
+ldev thing update <name> [--port <local-port>] [--host 127.0.0.1] [--route-host name.ldev.localhost] [--allow-in-use]
+ldev thing remove <name>
+ldev port reserve --port <port> --owner <name> [--purpose text] [--host 127.0.0.1]
+ldev port release <port>
+ldev resource types
+ldev resource list [--type <type>]
+ldev resource request <type> --owner <owner> [--id <resource-id>] [--purpose text]
+ldev resource return --lease <lease-id>
+ldev resource return --type <type> --id <resource-id>
+ldev plugin init
+ldev traefik render
+ldev traefik up
+ldev traefik down
 ```
+
+The old flat command names such as `ldev add`, `ldev list`, `ldev up`, and
+`ldev reserve-port` remain as compatibility aliases.
 
 ## REST API
 
@@ -253,6 +293,11 @@ Routes:
 - `DELETE /api/things/:name`
 - `POST /api/ports/reservations`
 - `DELETE /api/ports/reservations/:port`
+- `GET /api/resources/types`
+- `GET /api/resources?type=<type>`
+- `POST /api/resources/leases`
+- `DELETE /api/resources/leases/:leaseId`
+- `POST /api/resources/return`
 - `POST /api/plugins/init`
 - `POST /api/traefik/render`
 - `POST /api/traefik/up`
@@ -291,17 +336,22 @@ Tools:
 - `ldev_remove_thing`
 - `ldev_reserve_port`
 - `ldev_release_port`
+- `ldev_list_resource_types`
+- `ldev_list_resources`
+- `ldev_request_resource`
+- `ldev_return_resource`
 - `ldev_render_traefik`
 - `ldev_init_plugin_config`
 
 Agent guidance:
 
 - reserve or register ports before starting local servers
-- prefer `ldev add <name> --port <port>` for new services
-- use `ldev update <name>` when moving a service to a new port or routed host
+- prefer `ldev thing add <name> --port <port>` for new services
+- use `ldev thing update <name>` when moving a service to a new port or routed host
+- use `ldev resource request <type> --owner <agent>` before consuming a shared finite resource
 - use `--allow-in-use` only when adopting an already-running process
 - do not edit generated Traefik files directly
-- use `ldev list` or `ldev_list_things` before choosing a port
+- use `ldev thing list` or `ldev_list_things` before choosing a port
 
 ## Plugins
 
@@ -310,6 +360,11 @@ Plugins let `ldev` run integrations after thing lifecycle changes:
 - `onAdd` after a thing is registered
 - `onUpdate` after a thing changes
 - `onDelete` after a thing is removed
+
+Plugins may also expose generic resource pools by returning a `resourceTypes`
+array. Each resource type has a `type`, optional `description`, and finite
+`items` list. Static pools can also be configured under top-level `resources`
+in `$LDEV_HOME/plugins/config.json`.
 
 If a plugin hook fails, `ldev` rolls registry state and generated Traefik files
 back to their previous state. This keeps the registry from claiming a route
@@ -321,7 +376,7 @@ can repair stale DNS state.
 Create default plugin configuration files:
 
 ```bash
-ldev plugins init
+ldev plugin init
 ```
 
 Configuration defaults to:
@@ -513,9 +568,9 @@ Environment variables:
 Examples:
 
 ```bash
-ldev list
-ldev --json list
-ldev add app --port 5173
+ldev thing list
+ldev --json thing list
+ldev thing add app --port 5173
 ```
 
 ## Development
@@ -527,10 +582,10 @@ npm test
 Live smoke test:
 
 ```bash
-ldev add demo --port 5173
-ldev up
+ldev thing add demo --port 5173
+ldev traefik up
 curl -H 'Host: demo.ldev.localhost' http://127.0.0.1:8080/
-ldev down
+ldev traefik down
 ```
 
 ## License

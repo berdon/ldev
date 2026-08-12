@@ -131,6 +131,65 @@ test("manual port reservations block duplicate reservations", async () => {
   );
 });
 
+test("leases and returns generic resources", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        "vonage-number": {
+          items: ["+15551230001", "+15551230002"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  const lease = manager.requestResource({
+    type: "vonage-number",
+    owner: "agent-a",
+    purpose: "sms-test"
+  });
+
+  assert.equal(lease.resourceId, "+15551230001");
+  assert.equal(lease.owner, "agent-a");
+  assert.equal(manager.listResourceTypes()[0].available, 1);
+  assert.throws(
+    () => manager.requestResource({
+      type: "vonage-number",
+      id: "+15551230001",
+      owner: "agent-b"
+    }),
+    /already leased/
+  );
+
+  const returned = manager.returnResource({ leaseId: lease.id });
+  assert.equal(returned.id, lease.id);
+  assert.equal(manager.listResourceTypes()[0].available, 2);
+});
+
+test("returns generic resources by type and id", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        device: {
+          items: [{ id: "iphone-1", value: "iPhone 1" }]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  manager.requestResource({ type: "device", id: "iphone-1", owner: "agent-a" });
+  const returned = manager.returnResource({ type: "device", id: "iphone-1" });
+
+  assert.equal(returned.resourceId, "iphone-1");
+});
+
 test("removing a thing releases its owned reservation", async () => {
   const config = testConfig();
   const manager = createManager(config);
