@@ -43,6 +43,12 @@ function resolveConfig(env = process.env) {
     traefikStaticPath:
       env.LDEV_TRAEFIK_STATIC ||
       path.join(root, "traefik", "traefik.yml"),
+    traefikCertPath:
+      env.LDEV_TRAEFIK_CERT ||
+      path.join(root, "traefik", "certs", "ldev.crt"),
+    traefikKeyPath:
+      env.LDEV_TRAEFIK_KEY ||
+      path.join(root, "traefik", "certs", "ldev.key"),
     pluginConfigPath:
       env.LDEV_PLUGIN_CONFIG ||
       path.join(root, "plugins", "config.json"),
@@ -51,8 +57,10 @@ function resolveConfig(env = process.env) {
       path.join(root, "plugins", "pihole.json"),
     hostSuffix: env.LDEV_HOST_SUFFIX || "ldev.localhost",
     bindHost: env.LDEV_BIND_HOST || "127.0.0.1",
+    trustCertificate: env.LDEV_TRUST_CERT !== "0",
     apiPort: parseInteger(env.LDEV_API_PORT, 3377),
     traefikHttpPort: parseInteger(env.LDEV_TRAEFIK_HTTP_PORT, 8080),
+    traefikHttpsPort: parseInteger(env.LDEV_TRAEFIK_HTTPS_PORT, 443),
     traefikDashboardPort: parseInteger(env.LDEV_TRAEFIK_DASHBOARD_PORT, 8081)
   };
 }
@@ -65,6 +73,8 @@ function ensureDirectories(config) {
     config.traefikLogPath,
     config.traefikDynamicPath,
     config.traefikStaticPath,
+    config.traefikCertPath,
+    config.traefikKeyPath,
     config.pluginConfigPath,
     config.piholeConfigPath
   ]) {

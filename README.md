@@ -9,6 +9,7 @@ workspaces to be discoverable without guessing which process owns which port.
 
 ```text
 http://<thing>.ldev.localhost:8080
+https://<thing>.ldev.localhost
 ```
 
 ## Why ldev?
@@ -30,6 +31,9 @@ controls through a CLI, REST API, and MCP stdio server.
 - **Port reservations**: reserve ports before starting services.
 - **Named environments**: register a local service as a `thing`.
 - **Stable local URLs**: route `thing.ldev.localhost` through Traefik.
+- **Local HTTPS**: generate an idempotent self-signed wildcard certificate and
+  route the same things on port 443, trusting the certificate in the macOS
+  login keychain when possible.
 - **No containers required**: `ldev up` runs the local `traefik` binary
   directly.
 - **Automation friendly**: use the REST API or MCP tools from coding agents.
@@ -39,8 +43,10 @@ controls through a CLI, REST API, and MCP stdio server.
   deleted.
 - **Pi-hole DNS integration**: optionally create and remove local DNS entries
   for registered environments.
+- **DNS providers**: use the local hosts-file provider by default, or switch to
+  the Pi-hole provider for LAN-wide DNS.
 - **macOS service support**: run the REST API with Homebrew services or the
-  bundled LaunchAgent helper.
+  bundled LaunchDaemon helper.
 - **Plain local persistence**: state is stored as JSON under your user profile.
 
 ## Installation
@@ -94,6 +100,7 @@ Start your app on port `5173`, then open:
 
 ```text
 http://app.ldev.localhost:8080
+https://app.ldev.localhost
 ```
 
 If the service is already running and you want to adopt it intentionally:
@@ -149,15 +156,56 @@ ldev release-port 5173
 ### Traefik
 
 `ldev` renders Traefik static and dynamic configuration from registry state.
-It does not require Docker. `ldev up` starts the local `traefik` binary,
-writes a PID file, writes a log file, and verifies that Traefik is listening
-before returning.
+It does not require Docker. `ldev render`, `ldev up`, and the LaunchDaemon
+installer ensure a local self-signed certificate exists under
+`$LDEV_HOME/traefik/certs/` unless `LDEV_TRAEFIK_CERT` and `LDEV_TRAEFIK_KEY`
+override the paths. HTTPS listens on `LDEV_TRAEFIK_HTTPS_PORT`, default `443`.
+On macOS, ldev also adds the generated certificate to the login keychain as a
+trusted SSL root so system browsers trust local ldev routes. Set
+`LDEV_TRUST_CERT=0` to skip this, or `LDEV_TRUST_KEYCHAIN` to target a specific
+keychain. The TLS route uses ALPN `http/1.1` only so WebSocket upgrade flows
+are not negotiated onto HTTP/2.
+
+`ldev up` starts the local `traefik` binary, writes a PID file, writes a log
+file, and verifies that Traefik is listening before returning.
 
 Stop Traefik:
 
 ```bash
 ldev down
 ```
+
+### DNS
+
+`ldev plugins init` and the LaunchDaemon installer create default plugin config
+under `$LDEV_HOME/plugins/`. The default DNS provider is `hosts`, which manages
+registered routes inside a bounded `# ldev managed hosts` block in `/etc/hosts`.
+Because the LaunchDaemon runs as root, the default provider can update
+`/etc/hosts` when lifecycle changes go through the daemon/API. Direct non-root
+CLI state edits still cannot write `/etc/hosts`; use the daemon/API path, a
+writable test hosts path, or Pi-hole for DNS updates.
+
+Switch to Pi-hole for LAN-wide DNS by changing the DNS plugin provider:
+
+```json
+{
+  "plugins": {
+    "dns": {
+      "enabled": true,
+      "provider": "pihole",
+      "pihole": {
+        "apiVersion": "v6",
+        "baseUrl": "http://pihole.local",
+        "passwordCommand": "..."
+      }
+    }
+  }
+}
+```
+
+Only one DNS provider is active at a time. The older top-level `pihole` plugin
+name remains supported as a compatibility alias when `plugins.dns` is absent,
+but new installs should use `plugins.dns.provider`.
 
 ## CLI Reference
 
@@ -356,24 +404,37 @@ brew services start ldev
 brew services stop ldev
 ```
 
-### LaunchAgent Helper
+### LaunchDaemon Helper
 
 ```bash
-ldev-install-launch-agent
-ldev-uninstall-launch-agent
+sudo ldev-install-launch-agent
+sudo ldev-uninstall-launch-agent
+```
+
+The helper writes `/Library/LaunchDaemons`, so installation requires
+administrator privileges. Agents should not attempt a blind non-interactive
+sudo prompt. Use the macOS authorization dialog through AppleScript, with the
+full installed helper path because AppleScript does not inherit your
+interactive shell PATH:
+
+```bash
+osascript -e 'do shell script "/opt/homebrew/bin/ldev-install-launch-agent" with administrator privileges'
 ```
 
 The helper installs:
 
 ```text
-~/Library/LaunchAgents/dev.ldev.api.plist
+/Library/LaunchDaemons/dev.ldev.api.plist
 ```
+
+Install unloads and removes the old user LaunchAgent at
+`~/Library/LaunchAgents/dev.ldev.api.plist` if it exists.
 
 Logs:
 
 ```text
-~/Library/Logs/ldev/stdout.log
-~/Library/Logs/ldev/stderr.log
+/Library/Logs/ldev/stdout.log
+/Library/Logs/ldev/stderr.log
 ```
 
 ## Persistence

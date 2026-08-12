@@ -2,10 +2,10 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { createPiholePlugin } = require("./pihole");
+const { createDnsPlugin } = require("../dns");
 
 const BUILTIN_PLUGINS = {
-  pihole: createPiholePlugin
+  dns: createDnsPlugin
 };
 
 async function runHook(config, hookName, context) {
@@ -29,8 +29,9 @@ function loadPlugins(config) {
   const requested = pluginConfig.plugins && typeof pluginConfig.plugins === "object"
     ? pluginConfig.plugins
     : {};
+  const normalized = normalizePluginRequests(requested);
   const plugins = [];
-  for (const [name, options] of Object.entries(requested)) {
+  for (const [name, options] of Object.entries(normalized)) {
     if (!options || options.enabled === false) {
       continue;
     }
@@ -61,14 +62,48 @@ function readJsonIfExists(filePath, fallback) {
   }
 }
 
+function normalizePluginRequests(requested) {
+  if (!isEnabled(requested.pihole)) {
+    return requested;
+  }
+  if (isEnabled(requested.dns)) {
+    throw new Error("Configure only one DNS provider: use plugins.dns.provider instead of enabling both plugins.dns and legacy plugins.pihole");
+  }
+  const { pihole, ...rest } = requested;
+  return {
+    ...rest,
+    dns: {
+      enabled: true,
+      provider: "pihole",
+      pihole: pihole === true ? {} : pihole
+    }
+  };
+}
+
+function isEnabled(options) {
+  return Boolean(options) && options.enabled !== false;
+}
+
 function writeDefaultPluginConfig(config) {
   if (fs.existsSync(config.pluginConfigPath)) {
     return { path: config.pluginConfigPath, created: false };
   }
   fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
-  fs.writeFileSync(
+    fs.writeFileSync(
     config.pluginConfigPath,
-    `${JSON.stringify({ plugins: { pihole: { enabled: false } } }, null, 2)}\n`,
+    `${JSON.stringify({
+      plugins: {
+        dns: {
+          enabled: true,
+          provider: "hosts",
+          hosts: {
+            hostsPath: "/etc/hosts",
+            targetIp: "127.0.0.1",
+            requireWritable: false
+          }
+        }
+      }
+    }, null, 2)}\n`,
     { mode: 0o600 }
   );
   return { path: config.pluginConfigPath, created: true };
@@ -76,6 +111,7 @@ function writeDefaultPluginConfig(config) {
 
 module.exports = {
   loadPlugins,
+  normalizePluginRequests,
   runHook,
   writeDefaultPluginConfig
 };

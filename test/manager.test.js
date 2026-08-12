@@ -17,13 +17,17 @@ function testConfig() {
     traefikBin: "",
     traefikDynamicPath: path.join(root, "traefik", "dynamic", "ldev.yml"),
     traefikStaticPath: path.join(root, "traefik", "traefik.yml"),
+    traefikCertPath: path.join(root, "traefik", "certs", "ldev.crt"),
+    traefikKeyPath: path.join(root, "traefik", "certs", "ldev.key"),
     pluginConfigPath: path.join(root, "plugins", "config.json"),
     piholeConfigPath: path.join(root, "plugins", "pihole.json"),
     hostSuffix: "ldev.localhost",
     bindHost: "127.0.0.1",
     apiPort: 3377,
     traefikHttpPort: 8080,
-    traefikDashboardPort: 8081
+    traefikHttpsPort: 443,
+    traefikDashboardPort: 8081,
+    trustCertificate: false
   };
 }
 
@@ -41,6 +45,11 @@ test("adds a thing, reserves its port, and renders Traefik config", async () => 
   assert.deepEqual(manager.listThings().map((item) => item.name), ["demo"]);
   const dynamicConfig = fs.readFileSync(config.traefikDynamicPath, "utf8");
   assert.match(dynamicConfig, /Host\(`demo\.ldev\.localhost`\)/);
+  assert.match(dynamicConfig, /entryPoints:\n        - websecure/);
+  assert.match(dynamicConfig, /alpnProtocols:\n        - http\/1\.1/);
+  assert.match(dynamicConfig, new RegExp(escapeRegExp(`certFile: ${config.traefikCertPath}`)));
+  assert.equal(fs.existsSync(config.traefikCertPath), true);
+  assert.equal(fs.existsSync(config.traefikKeyPath), true);
   assert.match(dynamicConfig, /http:\/\/127\.0\.0\.1:65432/);
   const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
   assert.equal(state.portReservations["65432"].owner, "demo");
@@ -75,6 +84,10 @@ test("render returns direct Traefik runtime paths without compose artifacts", ()
     "traefikStaticPath"
   ]);
 });
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 test("rejects duplicate target registrations", async () => {
   const config = testConfig();

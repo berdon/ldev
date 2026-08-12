@@ -9,7 +9,7 @@ Traefik reverse-proxy routes.
 Default endpoints:
 
 - REST API: `http://127.0.0.1:3377`
-- Traefik routes: `http://<thing>.ldev.localhost:8080` by default; set `LDEV_TRAEFIK_HTTP_PORT=80` for default HTTP.
+- Traefik routes: `http://<thing>.ldev.localhost:8080` and `https://<thing>.ldev.localhost` by default; set `LDEV_TRAEFIK_HTTP_PORT=80` for default HTTP or `LDEV_TRAEFIK_HTTPS_PORT` for a non-default HTTPS port.
 - State root: `~/.local/share/ldev`
 
 Service-wide environment defaults may be persisted in:
@@ -21,25 +21,35 @@ Service-wide environment defaults may be persisted in:
 Use this file for durable settings such as `LDEV_HOST_SUFFIX`; do not rely on
 hand-edited Homebrew service plists for persistent ldev configuration.
 
-## Install The REST API As A LaunchAgent
+## Install The REST API As A LaunchDaemon
 
 From this repository:
 
 ```bash
 chmod +x bin/ldev bin/ldev-mcp bin/run-ldev-api scripts/install-launch-agent scripts/uninstall-launch-agent
-scripts/install-launch-agent
+sudo scripts/install-launch-agent
 ```
 
 From a Homebrew install:
 
 ```bash
-ldev-install-launch-agent
+sudo ldev-install-launch-agent
+```
+
+The installer writes `/Library/LaunchDaemons` and requires administrator
+privileges. Agents should launch it through the macOS authorization dialog
+instead of attempting a blind non-interactive sudo prompt. Use the full
+installed helper path because AppleScript does not inherit the interactive
+shell PATH:
+
+```bash
+osascript -e 'do shell script "/opt/homebrew/bin/ldev-install-launch-agent" with administrator privileges'
 ```
 
 The installer writes:
 
 ```text
-~/Library/LaunchAgents/dev.ldev.api.plist
+/Library/LaunchDaemons/dev.ldev.api.plist
 ```
 
 It runs the named wrapper:
@@ -48,34 +58,38 @@ It runs the named wrapper:
 bin/run-ldev-api
 ```
 
-Do not configure LaunchAgent plists to run a bare `node` executable directly.
+Do not configure launchd plists to run a bare `node` executable directly.
 Use the wrapper so `launchctl`, logs, and process listings identify the service
 as `ldev`. The wrapper checks `LDEV_NODE_BIN`, common Homebrew paths, and then
 `PATH` for Node.js so launchd does not depend on an interactive shell profile.
+The installer also creates `$LDEV_HOME/plugins/config.json` when missing. New
+installs default to the DNS `hosts` provider. The installer unloads and removes
+the old user LaunchAgent at `~/Library/LaunchAgents/dev.ldev.api.plist` during
+migration.
 
 Check status:
 
 ```bash
-launchctl print gui/$(id -u)/dev.ldev.api
+sudo launchctl print system/dev.ldev.api
 curl -s http://127.0.0.1:3377/health
 ```
 
 Restart:
 
 ```bash
-launchctl kickstart -k gui/$(id -u)/dev.ldev.api
+sudo launchctl kickstart -k system/dev.ldev.api
 ```
 
 Uninstall:
 
 ```bash
-scripts/uninstall-launch-agent
+sudo scripts/uninstall-launch-agent
 ```
 
 From a Homebrew install:
 
 ```bash
-ldev-uninstall-launch-agent
+sudo ldev-uninstall-launch-agent
 ```
 
 Logs:
@@ -89,7 +103,25 @@ Logs:
 
 `ldev` renders Traefik files from registry state and runs the local `traefik`
 binary directly. Install Traefik separately or set `LDEV_TRAEFIK_BIN` to an
-executable path.
+executable path. `ldev render`, `ldev up`, and the LaunchDaemon installer
+ensure a self-signed wildcard certificate exists under
+`$LDEV_HOME/traefik/certs/`; existing cert/key files are preserved. On macOS,
+ldev adds the generated certificate to the login keychain as a trusted SSL root
+unless `LDEV_TRUST_CERT=0` is set. Use `LDEV_TRUST_KEYCHAIN` to override the
+target keychain. HTTPS routes force ALPN to `http/1.1` so WebSocket upgrade
+traffic is not negotiated onto HTTP/2.
+
+## DNS Providers
+
+DNS lifecycle updates are implemented through `plugins.dns.provider`. The
+default provider is `hosts`, which manages a bounded ldev block in `/etc/hosts`.
+The LaunchDaemon runs as root, so the default `hosts` provider can write
+`/etc/hosts` when lifecycle changes go through the running daemon. Direct
+non-root CLI state edits still cannot write `/etc/hosts`; prefer the daemon/API
+path for privileged DNS updates or switch to provider `pihole` for network DNS.
+Only one DNS provider is active at a time. The older top-level `pihole` plugin
+remains supported as a compatibility alias when `plugins.dns` is absent, but new
+config should use `plugins.dns.provider = "pihole"`.
 
 Start Traefik with:
 
@@ -139,6 +171,7 @@ Open it through Traefik:
 
 ```text
 http://macro360.ldev.localhost:8080 by default, or http://macro360.ldev.localhost when `LDEV_TRAEFIK_HTTP_PORT=80`
+https://macro360.ldev.localhost by default, or https://macro360.ldev.localhost:<port> when `LDEV_TRAEFIK_HTTPS_PORT` is not 443
 ```
 
 Update a thing when its local port, target host, or routed host changes:

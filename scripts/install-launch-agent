@@ -3,11 +3,51 @@ set -eu
 
 PROJECT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 LABEL="dev.ldev.api"
-PLIST_DIR="$HOME/Library/LaunchAgents"
+PLIST_DIR="/Library/LaunchDaemons"
 PLIST_PATH="$PLIST_DIR/$LABEL.plist"
-LOG_DIR="$HOME/Library/Logs/ldev"
+LOG_DIR="/Library/Logs/ldev"
 
-mkdir -p "$PLIST_DIR" "$LOG_DIR"
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Installing ldev as a LaunchDaemon requires root." >&2
+  echo "Run: sudo $0" >&2
+  exit 1
+fi
+
+if [ "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+  TARGET_USER="$SUDO_USER"
+else
+  TARGET_USER="$(stat -f %Su /dev/console)"
+fi
+
+if [ ! "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ] || [ "$TARGET_USER" = "_mbsetupuser" ]; then
+  echo "Unable to resolve the logged-in user for ldev state ownership." >&2
+  echo "Set LDEV_SERVICE_USER=<user> and rerun the installer." >&2
+  exit 1
+fi
+
+TARGET_USER="${LDEV_SERVICE_USER:-$TARGET_USER}"
+TARGET_HOME="$(dscl . -read "/Users/$TARGET_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+
+if [ ! "$TARGET_HOME" ] || [ ! -d "$TARGET_HOME" ]; then
+  echo "Unable to resolve home directory for $TARGET_USER" >&2
+  exit 1
+fi
+
+LDEV_HOME="${LDEV_HOME:-$TARGET_HOME/.local/share/ldev}"
+OLD_PLIST_PATH="$TARGET_HOME/Library/LaunchAgents/$LABEL.plist"
+OLD_HOMEBREW_PLIST_PATH="$TARGET_HOME/Library/LaunchAgents/homebrew.mxcl.ldev.plist"
+export LDEV_HOME
+
+mkdir -p "$PLIST_DIR" "$LOG_DIR" "$LDEV_HOME"
+chown "$TARGET_USER" "$LDEV_HOME" "$TARGET_HOME/.local" "$TARGET_HOME/.local/share" 2>/dev/null || true
+
+"$PROJECT_DIR/bin/ldev" plugins init >/dev/null
+"$PROJECT_DIR/bin/ldev" render >/dev/null
+
+launchctl bootout "gui/$(id -u "$TARGET_USER")" "$OLD_PLIST_PATH" >/dev/null 2>&1 || true
+rm -f "$OLD_PLIST_PATH"
+launchctl bootout "gui/$(id -u "$TARGET_USER")" "$OLD_HOMEBREW_PLIST_PATH" >/dev/null 2>&1 || true
+rm -f "$OLD_HOMEBREW_PLIST_PATH"
 
 cat >"$PLIST_PATH" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -34,16 +74,27 @@ cat >"$PLIST_PATH" <<EOF
   <key>EnvironmentVariables</key>
   <dict>
     <key>LDEV_HOME</key>
-    <string>$HOME/.local/share/ldev</string>
+    <string>$LDEV_HOME</string>
+    <key>LDEV_SERVICE_USER</key>
+    <string>$TARGET_USER</string>
+    <key>LDEV_TRUST_KEYCHAIN</key>
+    <string>/Library/Keychains/System.keychain</string>
   </dict>
 </dict>
 </plist>
 EOF
 
-launchctl bootout "gui/$(id -u)" "$PLIST_PATH" >/dev/null 2>&1 || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
-launchctl enable "gui/$(id -u)/$LABEL"
-launchctl kickstart -k "gui/$(id -u)/$LABEL"
+chown root:wheel "$PLIST_PATH"
+chmod 0644 "$PLIST_PATH"
+
+launchctl bootout system "$PLIST_PATH" >/dev/null 2>&1 || true
+launchctl bootstrap system "$PLIST_PATH"
+launchctl enable "system/$LABEL"
+launchctl kickstart -k "system/$LABEL"
 
 echo "Installed and started $LABEL from $PLIST_PATH"
-echo "Check status with: launchctl print gui/$(id -u)/$LABEL"
+echo "Migrated any existing user LaunchAgent at $OLD_PLIST_PATH."
+echo "Migrated any existing Homebrew LaunchAgent at $OLD_HOMEBREW_PLIST_PATH."
+echo "Created default plugin/DNS config when missing."
+echo "Rendered Traefik config and ensured the local HTTPS certificate exists."
+echo "Check status with: sudo launchctl print system/$LABEL"

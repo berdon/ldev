@@ -15,6 +15,7 @@ test("loads service env values from the ldev home directory", () => {
       "# ldev service settings",
       "LDEV_HOST_SUFFIX=macstudio.lcl",
       "export LDEV_TRAEFIK_HTTP_PORT=18080",
+      "export LDEV_TRAEFIK_HTTPS_PORT=18443",
       "LDEV_BIND_HOST='127.0.0.1'",
       ""
     ].join("\n")
@@ -28,10 +29,12 @@ test("loads service env values from the ldev home directory", () => {
   assert.deepEqual(loaded.values.sort(), [
     "LDEV_BIND_HOST",
     "LDEV_HOST_SUFFIX",
+    "LDEV_TRAEFIK_HTTPS_PORT",
     "LDEV_TRAEFIK_HTTP_PORT"
   ]);
   assert.equal(config.hostSuffix, "macstudio.lcl");
   assert.equal(config.traefikHttpPort, 18080);
+  assert.equal(config.traefikHttpsPort, 18443);
   assert.equal(config.bindHost, "127.0.0.1");
 });
 

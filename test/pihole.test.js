@@ -8,6 +8,7 @@ const {
   isRecoverableConflict,
   recordForThing
 } = require("../src/plugins/pihole");
+const { normalizePluginRequests } = require("../src/plugins");
 
 test("builds Pi-hole v6 DNS host requests", () => {
   const record = {
@@ -93,4 +94,38 @@ test("recognizes recoverable Pi-hole duplicate host errors", () => {
   const authFailure = new Error("Pi-hole request failed with HTTP 401: unauthorized");
   authFailure.statusCode = 401;
   assert.equal(isRecoverableConflict(authFailure), false);
+});
+
+test("maps legacy top-level Pi-hole plugin to the DNS provider", () => {
+  assert.deepEqual(normalizePluginRequests({
+    pihole: {
+      enabled: true,
+      baseUrl: "http://pihole.local"
+    }
+  }), {
+    dns: {
+      enabled: true,
+      provider: "pihole",
+      pihole: {
+        enabled: true,
+        baseUrl: "http://pihole.local"
+      }
+    }
+  });
+});
+
+test("rejects multiple DNS providers", () => {
+  assert.throws(
+    () => normalizePluginRequests({
+      dns: {
+        enabled: true,
+        provider: "hosts"
+      },
+      pihole: {
+        enabled: true,
+        baseUrl: "http://pihole.local"
+      }
+    }),
+    /only one DNS provider/i
+  );
 });

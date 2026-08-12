@@ -2,9 +2,20 @@
 set -eu
 
 LABEL="dev.ldev.api"
-PLIST_PATH="$HOME/Library/LaunchAgents/$LABEL.plist"
+DAEMON_PLIST_PATH="/Library/LaunchDaemons/$LABEL.plist"
+AGENT_PLIST_PATH="$HOME/Library/LaunchAgents/$LABEL.plist"
+HOMEBREW_AGENT_PLIST_PATH="$HOME/Library/LaunchAgents/homebrew.mxcl.ldev.plist"
 
-launchctl bootout "gui/$(id -u)" "$PLIST_PATH" >/dev/null 2>&1 || true
-rm -f "$PLIST_PATH"
+if [ "$(id -u)" -eq 0 ]; then
+  launchctl bootout system "$DAEMON_PLIST_PATH" >/dev/null 2>&1 || true
+  rm -f "$DAEMON_PLIST_PATH"
+else
+  echo "Removing the ldev LaunchDaemon requires root; skipping $DAEMON_PLIST_PATH." >&2
+fi
+
+launchctl bootout "gui/$(id -u)" "$AGENT_PLIST_PATH" >/dev/null 2>&1 || true
+rm -f "$AGENT_PLIST_PATH"
+launchctl bootout "gui/$(id -u)" "$HOMEBREW_AGENT_PLIST_PATH" >/dev/null 2>&1 || true
+rm -f "$HOMEBREW_AGENT_PLIST_PATH"
 
 echo "Uninstalled $LABEL"

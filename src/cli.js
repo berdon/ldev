@@ -166,7 +166,17 @@ Environment:
   LDEV_HOST_SUFFIX               Default routing suffix, defaults to ldev.localhost
   LDEV_API_PORT                  REST API port, defaults to 3377
   LDEV_TRAEFIK_HTTP_PORT         Traefik HTTP entrypoint, defaults to 8080
+  LDEV_TRAEFIK_HTTPS_PORT        Traefik HTTPS entrypoint, defaults to 443
+  LDEV_TRAEFIK_CERT              Self-signed certificate path, defaults under $LDEV_HOME
+  LDEV_TRAEFIK_KEY               Self-signed private key path, defaults under $LDEV_HOME
+  LDEV_TRUST_CERT                Set to 0 to skip macOS trust-store install
+  LDEV_TRUST_KEYCHAIN            macOS keychain path, defaults to login or System by uid
   LDEV_TRAEFIK_DASHBOARD_PORT    Traefik dashboard published port, defaults to 8081
+
+macOS service install:
+  ldev-install-launch-agent installs a root LaunchDaemon and requires sudo.
+  Agents should request authorization with AppleScript and a full installer path:
+    osascript -e 'do shell script "/opt/homebrew/bin/ldev-install-launch-agent" with administrator privileges'
 
 Examples:
   ldev add app --port 5173
