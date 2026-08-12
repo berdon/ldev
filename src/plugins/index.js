@@ -81,8 +81,20 @@ function normalizeConfiguredResources(resources) {
   return Object.entries(resources).map(([type, definition]) => ({
     type,
     description: definition.description || "",
+    requestPolicy: normalizeRequestPolicy(definition.requestPolicy),
+    defaultMode: definition.defaultMode || definition.mode || "",
     items: normalizeResourceItems(definition.items || definition.values || [])
   }));
+}
+
+function normalizeRequestPolicy(policy) {
+  if (!policy || typeof policy !== "object") {
+    return { modes: ["draw", "specific"], drawStrategy: "first-available" };
+  }
+  return {
+    modes: Array.isArray(policy.modes) && policy.modes.length ? policy.modes : ["draw", "specific"],
+    drawStrategy: policy.drawStrategy || "first-available"
+  };
 }
 
 function normalizeResourceItems(items) {
@@ -107,10 +119,14 @@ function mergeResourceTypes(types) {
     const existing = merged.get(type.type) || {
       type: type.type,
       description: "",
+      requestPolicy: { modes: ["draw", "specific"], drawStrategy: "first-available" },
+      defaultMode: "",
       items: []
     };
     const itemIds = new Set(existing.items.map((item) => item.id));
     existing.description = existing.description || type.description || "";
+    existing.requestPolicy = type.requestPolicy || existing.requestPolicy;
+    existing.defaultMode = existing.defaultMode || type.defaultMode || "";
     for (const item of normalizeResourceItems(type.items || [])) {
       if (!itemIds.has(item.id)) {
         existing.items.push(item);
@@ -174,6 +190,7 @@ module.exports = {
   loadPlugins,
   loadResourceTypes,
   mergeResourceTypes,
+  normalizeConfiguredResources,
   normalizePluginRequests,
   runHook,
   writeDefaultPluginConfig

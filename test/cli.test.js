@@ -40,6 +40,7 @@ test("formats resource type lists", () => {
       resourceTypes: [
         {
           type: "vonage-number",
+          modes: ["draw", "specific"],
           available: 1,
           leased: 1,
           total: 2
@@ -49,8 +50,8 @@ test("formats resource type lists", () => {
     "resource-types"
   );
 
-  assert.match(output, /Type\s+Available\s+Leased\s+Total/);
-  assert.match(output, /vonage-number\s+1\s+1\s+2/);
+  assert.match(output, /Type\s+Modes\s+Available\s+Leased\s+Total/);
+  assert.match(output, /vonage-number\s+draw,specific\s+1\s+1\s+2/);
 });
 
 test("quotes installer paths for shell execution", () => {

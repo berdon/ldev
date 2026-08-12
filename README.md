@@ -165,6 +165,11 @@ config in `$LDEV_HOME/plugins/config.json`:
   "resources": {
     "vonage-number": {
       "description": "Shared Vonage SMS test numbers",
+      "requestPolicy": {
+        "modes": ["draw", "specific"],
+        "drawStrategy": "first-available"
+      },
+      "defaultMode": "draw",
       "items": [
         "+15551230001",
         "+15551230002"
@@ -177,12 +182,16 @@ config in `$LDEV_HOME/plugins/config.json`:
 Agents request and return leases through ldev:
 
 ```bash
-ldev resource request vonage-number --owner agent-a --purpose sms-test
+ldev resource request vonage-number --mode draw --owner agent-a --purpose sms-test
+ldev resource request vonage-number --mode specific --id +15551230002 --owner agent-b
 ldev resource list --type vonage-number
 ldev resource return --lease 'vonage-number:+15551230001:...'
 ```
 
-While a resource is leased, another caller cannot lease that same item.
+Draw requests choose an available item from the pool/bag according to the
+resource type's draw strategy. Specific requests require `--id` and claim only
+that named item. While a resource is leased, another caller cannot lease that
+same item.
 
 ### Traefik
 
@@ -250,7 +259,7 @@ ldev port reserve --port <port> --owner <name> [--purpose text] [--host 127.0.0.
 ldev port release <port>
 ldev resource types
 ldev resource list [--type <type>]
-ldev resource request <type> --owner <owner> [--id <resource-id>] [--purpose text]
+ldev resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--purpose text]
 ldev resource return --lease <lease-id>
 ldev resource return --type <type> --id <resource-id>
 ldev plugin init
@@ -348,7 +357,8 @@ Agent guidance:
 - reserve or register ports before starting local servers
 - prefer `ldev thing add <name> --port <port>` for new services
 - use `ldev thing update <name>` when moving a service to a new port or routed host
-- use `ldev resource request <type> --owner <agent>` before consuming a shared finite resource
+- use `ldev resource request <type> --mode draw --owner <agent>` before consuming a shared finite resource
+- use `ldev resource request <type> --mode specific --id <resource-id> --owner <agent>` when a task needs a known resource
 - use `--allow-in-use` only when adopting an already-running process
 - do not edit generated Traefik files directly
 - use `ldev thing list` or `ldev_list_things` before choosing a port
@@ -362,9 +372,12 @@ Plugins let `ldev` run integrations after thing lifecycle changes:
 - `onDelete` after a thing is removed
 
 Plugins may also expose generic resource pools by returning a `resourceTypes`
-array. Each resource type has a `type`, optional `description`, and finite
-`items` list. Static pools can also be configured under top-level `resources`
-in `$LDEV_HOME/plugins/config.json`.
+array. Each resource type has a `type`, optional `description`, optional
+`requestPolicy`, optional `defaultMode`, and finite `items` list. Static pools
+can also be configured under top-level `resources` in
+`$LDEV_HOME/plugins/config.json`. `requestPolicy.modes` can restrict callers to
+`draw`, `specific`, or both; `requestPolicy.drawStrategy` supports
+`first-available` and `random`.
 
 If a plugin hook fails, `ldev` rolls registry state and generated Traefik files
 back to their previous state. This keeps the registry from claiming a route

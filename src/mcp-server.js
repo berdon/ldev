@@ -96,6 +96,7 @@ const TOOLS = [
       properties: {
         type: { type: "string" },
         id: { type: "string" },
+        mode: { type: "string", enum: ["draw", "specific"] },
         owner: { type: "string" },
         purpose: { type: "string" }
       }

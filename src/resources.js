@@ -4,6 +4,9 @@ function listResourceTypes(resourceTypes, leases) {
   return resourceTypes.map((type) => ({
     type: type.type,
     description: type.description || "",
+    modes: allowedModes(type),
+    drawStrategy: drawStrategy(type),
+    defaultMode: defaultMode(type),
     total: type.items.length,
     available: type.items.filter((item) => !findLease(leases, type.type, item.id)).length,
     leased: type.items.filter((item) => findLease(leases, type.type, item.id)).length
@@ -25,11 +28,18 @@ function listResources(resourceTypes, leases, requestedType) {
 function requestResource(resourceTypes, leases, input) {
   const type = findType(resourceTypes, input.type);
   const requestedId = input.id || input.resourceId;
-  const item = requestedId
+  const mode = resolveRequestMode(type, input.mode, requestedId);
+  if (mode === "specific" && !requestedId) {
+    throw new Error(`Specific resource requests require --id for type: ${type.type}`);
+  }
+  if (mode === "draw" && requestedId) {
+    throw new Error("Draw resource requests cannot include a specific resource id");
+  }
+  const item = mode === "specific"
     ? type.items.find((candidate) => candidate.id === requestedId)
-    : type.items.find((candidate) => !findLease(leases, type.type, candidate.id));
+    : drawResourceItem(type, leases);
   if (!item) {
-    throw new Error(requestedId
+    throw new Error(mode === "specific"
       ? `Resource not found: ${type.type}/${requestedId}`
       : `No available resources for type: ${type.type}`);
   }
@@ -40,6 +50,8 @@ function requestResource(resourceTypes, leases, input) {
   const lease = {
     id: createLeaseId(type.type, item.id),
     type: type.type,
+    requestMode: mode,
+    drawStrategy: mode === "draw" ? drawStrategy(type) : "",
     resourceId: item.id,
     value: item.value,
     owner: normalizeOwner(input.owner),
@@ -49,6 +61,39 @@ function requestResource(resourceTypes, leases, input) {
   };
   leases[lease.id] = lease;
   return lease;
+}
+
+function drawResourceItem(type, leases) {
+  const available = type.items.filter((candidate) => !findLease(leases, type.type, candidate.id));
+  if (drawStrategy(type) === "random") {
+    return available[Math.floor(Math.random() * available.length)] || null;
+  }
+  return available[0] || null;
+}
+
+function resolveRequestMode(type, requestedMode, requestedId) {
+  const mode = requestedMode || (requestedId ? "specific" : defaultMode(type));
+  if (!allowedModes(type).includes(mode)) {
+    throw new Error(`Resource type ${type.type} does not allow ${mode} requests`);
+  }
+  return mode;
+}
+
+function allowedModes(type) {
+  const modes = type.requestPolicy && Array.isArray(type.requestPolicy.modes)
+    ? type.requestPolicy.modes
+    : ["draw", "specific"];
+  return modes.length ? modes : ["draw", "specific"];
+}
+
+function defaultMode(type) {
+  return type.defaultMode || (allowedModes(type).includes("draw") ? "draw" : allowedModes(type)[0]);
+}
+
+function drawStrategy(type) {
+  return type.requestPolicy && type.requestPolicy.drawStrategy
+    ? type.requestPolicy.drawStrategy
+    : "first-available";
 }
 
 function returnResource(leases, input) {
@@ -97,5 +142,6 @@ module.exports = {
   listResources,
   listResourceTypes,
   requestResource,
-  returnResource
+  returnResource,
+  resolveRequestMode
 };

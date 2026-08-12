@@ -137,6 +137,7 @@ async function handleResourceCommand(manager, args, output) {
       resourceLease: manager.requestResource({
         type,
         id: options.id,
+        mode: options.mode,
         owner: options.owner,
         purpose: options.purpose
       })
@@ -226,8 +227,8 @@ Commands:
   resource list [--type <type>]
       List resource pool items and active leases.
 
-  resource request <type> --owner <owner> [--id <resource-id>] [--purpose text]
-      Lease one available resource from a configured resource pool.
+  resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--purpose text]
+      Lease a resource by drawing from a pool/bag or by requesting a specific id.
 
   resource return --lease <lease-id>
   resource return --type <type> --id <resource-id>
@@ -274,7 +275,7 @@ macOS service install:
 Examples:
   ldev thing add app --port 5173
   ldev port reserve --port 3000 --owner docs --purpose vite-dev-server
-  ldev resource request vonage-number --owner agent-a --purpose sms-test
+  ldev resource request vonage-number --mode draw --owner agent-a --purpose sms-test
   ldev --json thing list`);
 }
 
@@ -341,11 +342,13 @@ function formatResourceTypes(resourceTypes) {
   }
   return formatTable(resourceTypes.map((type) => ({
     type: type.type,
+    modes: Array.isArray(type.modes) ? type.modes.join(",") : "",
     available: type.available,
     leased: type.leased,
     total: type.total
   })), [
     ["Type", "type"],
+    ["Modes", "modes"],
     ["Available", "available"],
     ["Leased", "leased"],
     ["Total", "total"]
@@ -372,6 +375,7 @@ function formatResourceLease(lease, command) {
   return [
     `${verb} ${lease.type}/${lease.resourceId}`,
     `  Lease:   ${lease.id}`,
+    `  Mode:    ${lease.requestMode || "specific"}`,
     `  Owner:   ${lease.owner}`,
     `  Value:   ${lease.value}`,
     `  Purpose: ${lease.purpose || ""}`

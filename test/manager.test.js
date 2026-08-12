@@ -153,6 +153,8 @@ test("leases and returns generic resources", () => {
   });
 
   assert.equal(lease.resourceId, "+15551230001");
+  assert.equal(lease.requestMode, "draw");
+  assert.equal(lease.drawStrategy, "first-available");
   assert.equal(lease.owner, "agent-a");
   assert.equal(manager.listResourceTypes()[0].available, 1);
   assert.throws(
@@ -167,6 +169,108 @@ test("leases and returns generic resources", () => {
   const returned = manager.returnResource({ leaseId: lease.id });
   assert.equal(returned.id, lease.id);
   assert.equal(manager.listResourceTypes()[0].available, 2);
+});
+
+test("supports explicit draw and specific generic resource requests", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        "vonage-number": {
+          items: ["+15551230001", "+15551230002"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  const drawn = manager.requestResource({
+    type: "vonage-number",
+    mode: "draw",
+    owner: "agent-a"
+  });
+  const specific = manager.requestResource({
+    type: "vonage-number",
+    mode: "specific",
+    id: "+15551230002",
+    owner: "agent-b"
+  });
+
+  assert.equal(drawn.resourceId, "+15551230001");
+  assert.equal(drawn.requestMode, "draw");
+  assert.equal(specific.resourceId, "+15551230002");
+  assert.equal(specific.requestMode, "specific");
+  assert.equal(specific.drawStrategy, "");
+});
+
+test("rejects mismatched generic resource request modes", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        device: {
+          items: ["iphone-1"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  assert.throws(
+    () => manager.requestResource({
+      type: "device",
+      mode: "draw",
+      id: "iphone-1",
+      owner: "agent-a"
+    }),
+    /Draw resource requests cannot include/
+  );
+  assert.throws(
+    () => manager.requestResource({
+      type: "device",
+      mode: "specific",
+      owner: "agent-a"
+    }),
+    /Specific resource requests require/
+  );
+});
+
+test("enforces generic resource request policies", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        "hardware-lab": {
+          requestPolicy: { modes: ["specific"] },
+          defaultMode: "specific",
+          items: ["bench-1"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  assert.deepEqual(manager.listResourceTypes()[0].modes, ["specific"]);
+  assert.throws(
+    () => manager.requestResource({
+      type: "hardware-lab",
+      mode: "draw",
+      owner: "agent-a"
+    }),
+    /does not allow draw requests/
+  );
+  const lease = manager.requestResource({
+    type: "hardware-lab",
+    id: "bench-1",
+    owner: "agent-a"
+  });
+  assert.equal(lease.requestMode, "specific");
 });
 
 test("returns generic resources by type and id", () => {
