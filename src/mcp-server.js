@@ -157,7 +157,7 @@ async function handleRequest(manager, request) {
     return {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "ldev", version: "0.1.7" }
+      serverInfo: { name: "ldev", version: "0.1.8" }
     };
   }
   if (request.method === "tools/list") {
