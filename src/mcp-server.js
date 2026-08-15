@@ -97,6 +97,8 @@ const TOOLS = [
         type: { type: "string" },
         id: { type: "string" },
         mode: { type: "string", enum: ["draw", "specific"] },
+        requestKey: { type: "string" },
+        idempotencyKey: { type: "string" },
         owner: { type: "string" },
         purpose: { type: "string" }
       }

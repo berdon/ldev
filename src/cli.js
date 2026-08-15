@@ -138,6 +138,7 @@ async function handleResourceCommand(manager, args, output) {
         type,
         id: options.id,
         mode: options.mode,
+        requestKey: options.requestKey,
         owner: options.owner,
         purpose: options.purpose
       })
@@ -227,7 +228,7 @@ Commands:
   resource list [--type <type>]
       List resource pool items and active leases.
 
-  resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--purpose text]
+  resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--request-key key] [--purpose text]
       Lease a resource by drawing from a pool/bag or by requesting a specific id.
 
   resource return --lease <lease-id>
@@ -275,7 +276,7 @@ macOS service install:
 Examples:
   ldev thing add app --port 5173
   ldev port reserve --port 3000 --owner docs --purpose vite-dev-server
-  ldev resource request vonage-number --mode draw --owner agent-a --purpose sms-test
+  ldev resource request vonage-number --mode draw --request-key agent-a:sms-test --owner agent-a --purpose sms-test
   ldev --json thing list`);
 }
 
@@ -376,6 +377,7 @@ function formatResourceLease(lease, command) {
     `${verb} ${lease.type}/${lease.resourceId}`,
     `  Lease:   ${lease.id}`,
     `  Mode:    ${lease.requestMode || "specific"}`,
+    `  Key:     ${lease.requestKey || ""}`,
     `  Owner:   ${lease.owner}`,
     `  Value:   ${lease.value}`,
     `  Purpose: ${lease.purpose || ""}`

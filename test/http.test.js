@@ -100,3 +100,51 @@ test("routes resource lease HTTP endpoints", async () => {
   );
   assert.equal(returned.resourceLease.id, leased.resourceLease.id);
 });
+
+test("routes idempotent resource requests over HTTP and MCP", async () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        "vonage-number": {
+          items: ["+15551230001", "+15551230002"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  const first = await route(
+    manager,
+    "POST",
+    new URL("http://localhost/api/resources/leases"),
+    {
+      type: "vonage-number",
+      mode: "draw",
+      requestKey: "agent-a:sms-test",
+      owner: "agent-a",
+      purpose: "sms-test"
+    }
+  );
+  const repeated = await handleMcpHttpRequest(manager, {
+    jsonrpc: "2.0",
+    id: 3,
+    method: "tools/call",
+    params: {
+      name: "ldev_request_resource",
+      arguments: {
+        type: "vonage-number",
+        mode: "draw",
+        requestKey: "agent-a:sms-test",
+        owner: "agent-a",
+        purpose: "sms-test"
+      }
+    }
+  });
+  const body = JSON.parse(repeated.result.content[0].text);
+
+  assert.equal(body.resourceLease.id, first.resourceLease.id);
+  assert.equal(body.resourceLease.idempotent, true);
+});

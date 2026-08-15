@@ -182,7 +182,7 @@ config in `$LDEV_HOME/plugins/config.json`:
 Agents request and return leases through ldev:
 
 ```bash
-ldev resource request vonage-number --mode draw --owner agent-a --purpose sms-test
+ldev resource request vonage-number --mode draw --request-key agent-a:sms-test --owner agent-a --purpose sms-test
 ldev resource request vonage-number --mode specific --id +15551230002 --owner agent-b
 ldev resource list --type vonage-number
 ldev resource return --lease 'vonage-number:+15551230001:...'
@@ -191,7 +191,10 @@ ldev resource return --lease 'vonage-number:+15551230001:...'
 Draw requests choose an available item from the pool/bag according to the
 resource type's draw strategy. Specific requests require `--id` and claim only
 that named item. While a resource is leased, another caller cannot lease that
-same item.
+same item. Resource requests and returns are idempotent so automation can retry
+after interrupted runs. Draw requests reuse the same lease for the same type,
+owner, and purpose by default; pass distinct `--request-key` values when the
+same owner intentionally needs multiple resources from the same pool.
 
 ### Traefik
 
@@ -259,7 +262,7 @@ ldev port reserve --port <port> --owner <name> [--purpose text] [--host 127.0.0.
 ldev port release <port>
 ldev resource types
 ldev resource list [--type <type>]
-ldev resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--purpose text]
+ldev resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--request-key key] [--purpose text]
 ldev resource return --lease <lease-id>
 ldev resource return --type <type> --id <resource-id>
 ldev plugin init
@@ -357,7 +360,7 @@ Agent guidance:
 - reserve or register ports before starting local servers
 - prefer `ldev thing add <name> --port <port>` for new services
 - use `ldev thing update <name>` when moving a service to a new port or routed host
-- use `ldev resource request <type> --mode draw --owner <agent>` before consuming a shared finite resource
+- use `ldev resource request <type> --mode draw --request-key <stable-key> --owner <agent>` before consuming a shared finite resource
 - use `ldev resource request <type> --mode specific --id <resource-id> --owner <agent>` when a task needs a known resource
 - use `--allow-in-use` only when adopting an already-running process
 - do not edit generated Traefik files directly

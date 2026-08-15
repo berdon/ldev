@@ -205,6 +205,64 @@ test("supports explicit draw and specific generic resource requests", () => {
   assert.equal(specific.drawStrategy, "");
 });
 
+test("keeps generic resource requests idempotent across manager calls", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        "vonage-number": {
+          items: ["+15551230001", "+15551230002"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  const first = manager.requestResource({
+    type: "vonage-number",
+    mode: "draw",
+    requestKey: "agent-a:sms-test",
+    owner: "agent-a",
+    purpose: "sms-test"
+  });
+  const repeated = manager.requestResource({
+    type: "vonage-number",
+    mode: "draw",
+    requestKey: "agent-a:sms-test",
+    owner: "agent-a",
+    purpose: "sms-test"
+  });
+
+  assert.equal(repeated.id, first.id);
+  assert.equal(repeated.idempotent, true);
+  assert.equal(manager.listResourceTypes()[0].available, 1);
+});
+
+test("returns generic resources idempotently through manager calls", () => {
+  const config = testConfig();
+  fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
+  fs.writeFileSync(
+    config.pluginConfigPath,
+    JSON.stringify({
+      resources: {
+        device: {
+          items: ["iphone-1"]
+        }
+      }
+    })
+  );
+  const manager = createManager(config);
+
+  const lease = manager.requestResource({ type: "device", id: "iphone-1", owner: "agent-a" });
+  const returned = manager.returnResource({ leaseId: lease.id });
+  const repeated = manager.returnResource({ leaseId: lease.id });
+
+  assert.equal(returned.id, lease.id);
+  assert.equal(repeated.alreadyReturned, true);
+});
+
 test("rejects mismatched generic resource request modes", () => {
   const config = testConfig();
   fs.mkdirSync(path.dirname(config.pluginConfigPath), { recursive: true });
