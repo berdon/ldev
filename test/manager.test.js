@@ -6,12 +6,13 @@ const path = require("node:path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createManager } = require("../src/manager");
+const { loadState } = require("../src/state");
 
 function testConfig() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ldev-test-"));
   return {
     root,
-    statePath: path.join(root, "state.json"),
+    legacyStatePath: path.join(root, "state.json"),
     pidPath: path.join(root, "traefik", "traefik.pid"),
     traefikLogPath: path.join(root, "traefik", "traefik.log"),
     traefikBin: "",
@@ -51,7 +52,7 @@ test("adds a thing, reserves its port, and renders Traefik config", async () => 
   assert.equal(fs.existsSync(config.traefikCertPath), true);
   assert.equal(fs.existsSync(config.traefikKeyPath), true);
   assert.match(dynamicConfig, /http:\/\/127\.0\.0\.1:65432/);
-  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  const state = loadState(config);
   assert.equal(state.portReservations["65432"].owner, "demo");
 });
 
@@ -116,7 +117,7 @@ test("allows explicit aliases for an in-use target", async () => {
   const dynamicConfig = fs.readFileSync(config.traefikDynamicPath, "utf8");
   assert.match(dynamicConfig, /Host\(`first\.ldev\.localhost`\)/);
   assert.match(dynamicConfig, /Host\(`10\.0\.0\.20`\)/);
-  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  const state = loadState(config);
   assert.equal(state.portReservations["65430"].owner, "first");
 });
 
@@ -358,7 +359,7 @@ test("removing a thing releases its owned reservation", async () => {
 
   await manager.addThing({ name: "gone", targetPort: 65429 });
   await manager.removeThing("gone");
-  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  const state = loadState(config);
   assert.equal(state.things.gone, undefined);
   assert.equal(state.portReservations["65429"], undefined);
 });
@@ -375,7 +376,7 @@ test("updates a thing, moves its reservation, and renders Traefik config", async
 
   assert.equal(thing.host, "demo-alt.ldev.localhost");
   assert.equal(thing.targetPort, 65427);
-  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  const state = loadState(config);
   assert.equal(state.portReservations["65428"], undefined);
   assert.equal(state.portReservations["65427"].owner, "demo");
   const dynamicConfig = fs.readFileSync(config.traefikDynamicPath, "utf8");
@@ -396,7 +397,7 @@ test("runs enabled Pi-hole plugin hooks in dry-run mode", async () => {
   await manager.updateThing("dns-demo", { host: "dns-alt.ldev.localhost" });
   await manager.removeThing("dns-demo");
 
-  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  const state = loadState(config);
   assert.equal(state.things["dns-demo"], undefined);
 });
 
@@ -461,7 +462,7 @@ test("rolls back state when a plugin hook fails", async () => {
     () => manager.addThing({ name: "bad-dns", targetPort: 65425 }),
     /Plugin hook onAdd failed; ldev state was rolled back/
   );
-  const state = JSON.parse(fs.readFileSync(config.statePath, "utf8"));
+  const state = loadState(config);
   assert.equal(state.things["bad-dns"], undefined);
   assert.equal(state.portReservations["65425"], undefined);
 });

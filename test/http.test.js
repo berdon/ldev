@@ -12,7 +12,7 @@ function testConfig() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ldev-http-test-"));
   return {
     root,
-    statePath: path.join(root, "state.json"),
+    legacyStatePath: path.join(root, "state.json"),
     pidPath: path.join(root, "traefik", "traefik.pid"),
     traefikLogPath: path.join(root, "traefik", "traefik.log"),
     traefikBin: "",

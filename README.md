@@ -197,10 +197,11 @@ owner, and purpose by default; pass distinct `--request-key` values when the
 same owner intentionally needs multiple resources from the same pool.
 Runtime resource leases are stored in SQLite at `$LDEV_HOME/state.sqlite`
 (`LDEV_DB` overrides the path). On first access, active leases from the legacy
-JSON state file are migrated into SQLite. Requests run inside SQLite
+`$LDEV_HOME/state.json` file are migrated into SQLite if that file exists.
+Requests run inside SQLite
 `BEGIN IMMEDIATE` transactions with uniqueness constraints on active resources
 and active request keys, so concurrent agents serialize through the database
-instead of racing the JSON state file.
+instead of racing a flat file.
 
 ### Traefik
 
@@ -526,7 +527,7 @@ Important files:
 
 ```text
 ~/.local/share/ldev/service.env
-~/.local/share/ldev/state.json
+~/.local/share/ldev/state.sqlite
 ~/.local/share/ldev/traefik/traefik.yml
 ~/.local/share/ldev/traefik/dynamic/ldev.yml
 ~/.local/share/ldev/traefik/traefik.pid
@@ -535,7 +536,9 @@ Important files:
 ~/.local/share/ldev/plugins/pihole.json
 ```
 
-State writes use a temporary file and rename flow.
+Runtime registry state is stored in SQLite. If an older
+`~/.local/share/ldev/state.json` exists, ldev imports its active records into
+SQLite on first access and does not write new runtime state back to that file.
 
 ### Service Environment
 
@@ -567,8 +570,7 @@ Environment variables:
 | --- | --- | --- |
 | `LDEV_HOME` | `~/.local/share/ldev` | State and generated file root. |
 | `LDEV_ENV_FILE` | `$LDEV_HOME/service.env` | Optional service defaults file loaded by CLI, REST API, and MCP entrypoints. |
-| `LDEV_STATE` | `$LDEV_HOME/state.json` | Registry state file. |
-| `LDEV_DB` | `$LDEV_HOME/state.sqlite` | SQLite database for resource leases and future runtime state. |
+| `LDEV_DB` | `$LDEV_HOME/state.sqlite` | SQLite database for runtime registry state. |
 | `LDEV_BIND_HOST` | `127.0.0.1` | REST API bind host. |
 | `LDEV_API_PORT` | `3377` | REST API port. |
 | `LDEV_HOST_SUFFIX` | `ldev.localhost` | Default routed host suffix. |

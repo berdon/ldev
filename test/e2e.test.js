@@ -142,3 +142,19 @@ test("e2e: concurrent CLI resource draws serialize through SQLite", async () => 
   assert.equal(types.resourceTypes[0].leased, 1);
   assert.equal(types.resourceTypes[0].available, 1);
 });
+
+test("e2e: thing registration writes SQLite state without state.json", () => {
+  const home = createHome();
+
+  const added = ldevJson(home, [
+    "thing",
+    "add",
+    "app",
+    "--port",
+    "65421"
+  ]);
+
+  assert.equal(added.thing.name, "app");
+  assert.equal(fs.existsSync(path.join(home, "state.sqlite")), true);
+  assert.equal(fs.existsSync(path.join(home, "state.json")), false);
+});

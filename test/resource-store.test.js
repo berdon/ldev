@@ -11,7 +11,7 @@ function testConfig() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ldev-store-test-"));
   return {
     root,
-    statePath: path.join(root, "state.json"),
+    legacyStatePath: path.join(root, "state.json"),
     databasePath: path.join(root, "state.sqlite"),
     pidPath: path.join(root, "traefik", "traefik.pid"),
     traefikLogPath: path.join(root, "traefik", "traefik.log"),
@@ -40,9 +40,9 @@ function types() {
 
 test("component: migrates active resource leases from JSON state into SQLite", () => {
   const config = testConfig();
-  fs.mkdirSync(path.dirname(config.statePath), { recursive: true });
+  fs.mkdirSync(path.dirname(config.legacyStatePath), { recursive: true });
   fs.writeFileSync(
-    config.statePath,
+    config.legacyStatePath,
     JSON.stringify({
       schemaVersion: 1,
       things: {},

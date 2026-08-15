@@ -4,7 +4,7 @@ const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
 const { ensureDirectories } = require("./config");
-const { loadState } = require("./state");
+const { loadLegacyJsonState } = require("./state");
 const {
   requestResource: allocateResource,
   returnResource: releaseResource
@@ -114,7 +114,7 @@ function migrateSchema(db) {
 }
 
 function migrateJsonLeases(config, db) {
-  const state = loadState(config);
+  const state = loadLegacyJsonState(config);
   const leases = state.resourceLeases || {};
   const insert = db.prepare(`
     INSERT OR IGNORE INTO resource_leases (

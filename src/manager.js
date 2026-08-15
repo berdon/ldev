@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { resolveConfig } = require("./config");
 const { assertPortAvailable, assertValidPort } = require("./ports");
-const { loadState, saveState } = require("./state");
+const { loadState, saveState, updateState } = require("./state");
 const { writeTraefikFiles } = require("./traefik");
 const { loadResourceTypes, runHook, writeDefaultPluginConfig } = require("./plugins");
 const { writeDefaultPiholeConfig } = require("./plugins/pihole");
@@ -54,45 +54,47 @@ function createManager(config = resolveConfig()) {
     const targetPort = parsePort(input.targetPort || input.port);
     const targetHost = input.targetHost || "127.0.0.1";
     const host = input.host || `${name}.${config.hostSuffix}`;
-    const state = loadState(config);
-    if (state.things[name]) {
-      throw new Error(`Thing already exists: ${name}`);
-    }
-    for (const thing of Object.values(state.things)) {
-      if (thing.host === host) {
-        throw new Error(`Host already registered: ${host}`);
-      }
-      if (!input.allowInUse && thing.targetHost === targetHost && thing.targetPort === targetPort) {
-        throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
-      }
-    }
     if (!input.allowInUse) {
       await assertPortAvailable(targetPort, targetHost);
     }
-    state.things[name] = {
-      name,
-      host,
-      targetHost,
-      targetPort,
-      allowInUse: Boolean(input.allowInUse),
-      url: formatRouteUrl(host, config.traefikHttpPort),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    if (!state.portReservations[String(targetPort)]) {
-      state.portReservations[String(targetPort)] = {
-        port: targetPort,
-        host: targetHost,
-        owner: name,
-        purpose: "thing-target",
+    const previousState = loadState(config);
+    const thing = updateState(config, (state) => {
+      if (state.things[name]) {
+        throw new Error(`Thing already exists: ${name}`);
+      }
+      for (const existingThing of Object.values(state.things)) {
+        if (existingThing.host === host) {
+          throw new Error(`Host already registered: ${host}`);
+        }
+        if (!input.allowInUse && existingThing.targetHost === targetHost && existingThing.targetPort === targetPort) {
+          throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
+        }
+      }
+      state.things[name] = {
+        name,
+        host,
+        targetHost,
+        targetPort,
+        allowInUse: Boolean(input.allowInUse),
+        url: formatRouteUrl(host, config.traefikHttpPort),
+        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
-    }
-    const thing = state.things[name];
+      if (!state.portReservations[String(targetPort)]) {
+        state.portReservations[String(targetPort)] = {
+          port: targetPort,
+          host: targetHost,
+          owner: name,
+          purpose: "thing-target",
+          updatedAt: new Date().toISOString()
+        };
+      }
+      return state.things[name];
+    });
     await persistWithHooks({
       config,
-      previousState: loadState(config),
-      nextState: state,
+      previousState,
+      nextState: loadState(config),
       hookName: "onAdd",
       context: { thing }
     });
@@ -101,8 +103,8 @@ function createManager(config = resolveConfig()) {
 
   async function updateThing(name, input) {
     const normalized = normalizeName(name);
-    const state = loadState(config);
-    const existing = state.things[normalized];
+    const previousState = loadState(config);
+    const existing = previousState.things[normalized];
     if (!existing) {
       throw new Error(`Thing not found: ${normalized}`);
     }
@@ -112,110 +114,123 @@ function createManager(config = resolveConfig()) {
         : existing.targetPort;
     const targetHost = input.targetHost || existing.targetHost;
     const host = input.host || input.routeHost || existing.host;
-    for (const thing of Object.values(state.things)) {
-      if (thing.name === normalized) {
-        continue;
-      }
-      if (thing.host === host) {
-        throw new Error(`Host already registered: ${host}`);
-      }
-      if (!input.allowInUse && thing.targetHost === targetHost && thing.targetPort === targetPort) {
-        throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
-      }
-    }
     const portChanged = existing.targetHost !== targetHost || existing.targetPort !== targetPort;
     if (portChanged && !input.allowInUse) {
       await assertPortAvailable(targetPort, targetHost);
     }
-    const previousThing = { ...existing };
-    state.things[normalized] = {
-      ...existing,
-      host,
-      targetHost,
-      targetPort,
-      allowInUse:
-        input.allowInUse === undefined ? existing.allowInUse : Boolean(input.allowInUse),
-      url: formatRouteUrl(host, config.traefikHttpPort),
-      updatedAt: new Date().toISOString()
-    };
-    if (portChanged) {
-      const previousReservation = state.portReservations[String(existing.targetPort)];
-      if (previousReservation && previousReservation.owner === normalized) {
-        delete state.portReservations[String(existing.targetPort)];
+    const result = updateState(config, (state) => {
+      const current = state.things[normalized];
+      if (!current) {
+        throw new Error(`Thing not found: ${normalized}`);
       }
-    }
-    if (!state.portReservations[String(targetPort)]) {
-      state.portReservations[String(targetPort)] = {
-        port: targetPort,
-        host: targetHost,
-        owner: normalized,
-        purpose: "thing-target",
+      for (const thing of Object.values(state.things)) {
+        if (thing.name === normalized) {
+          continue;
+        }
+        if (thing.host === host) {
+          throw new Error(`Host already registered: ${host}`);
+        }
+        if (!input.allowInUse && thing.targetHost === targetHost && thing.targetPort === targetPort) {
+          throw new Error(`Target already registered: ${targetHost}:${targetPort}`);
+        }
+      }
+      const previousThing = { ...current };
+      state.things[normalized] = {
+        ...current,
+        host,
+        targetHost,
+        targetPort,
+        allowInUse:
+          input.allowInUse === undefined ? current.allowInUse : Boolean(input.allowInUse),
+        url: formatRouteUrl(host, config.traefikHttpPort),
         updatedAt: new Date().toISOString()
       };
-    }
-    const thing = state.things[normalized];
+      if (portChanged) {
+        const previousReservation = state.portReservations[String(current.targetPort)];
+        if (previousReservation && previousReservation.owner === normalized) {
+          delete state.portReservations[String(current.targetPort)];
+        }
+      }
+      if (!state.portReservations[String(targetPort)]) {
+        state.portReservations[String(targetPort)] = {
+          port: targetPort,
+          host: targetHost,
+          owner: normalized,
+          purpose: "thing-target",
+          updatedAt: new Date().toISOString()
+        };
+      }
+      return { previousThing, thing: state.things[normalized] };
+    });
     await persistWithHooks({
       config,
-      previousState: loadState(config),
-      nextState: state,
+      previousState,
+      nextState: loadState(config),
       hookName: "onUpdate",
-      context: { previousThing, thing }
+      context: result
     });
-    return thing;
+    return result.thing;
   }
 
   async function removeThing(name) {
     const normalized = normalizeName(name);
-    const state = loadState(config);
-    const existing = state.things[normalized];
+    const previousState = loadState(config);
+    const existing = previousState.things[normalized];
     if (!existing) {
       throw new Error(`Thing not found: ${normalized}`);
     }
-    delete state.things[normalized];
-    const reservation = state.portReservations[String(existing.targetPort)];
-    if (reservation && reservation.owner === normalized) {
-      delete state.portReservations[String(existing.targetPort)];
-    }
+    const removed = updateState(config, (state) => {
+      const current = state.things[normalized];
+      if (!current) {
+        throw new Error(`Thing not found: ${normalized}`);
+      }
+      delete state.things[normalized];
+      const reservation = state.portReservations[String(current.targetPort)];
+      if (reservation && reservation.owner === normalized) {
+        delete state.portReservations[String(current.targetPort)];
+      }
+      return current;
+    });
     await persistWithHooks({
       config,
-      previousState: loadState(config),
-      nextState: state,
+      previousState,
+      nextState: loadState(config),
       hookName: "onDelete",
-      context: { thing: existing }
+      context: { thing: removed }
     });
-    return existing;
+    return removed;
   }
 
   async function reservePort(input) {
     const port = parsePort(input.port);
     const owner = normalizeName(input.owner);
     const host = input.host || "127.0.0.1";
-    const state = loadState(config);
-    if (state.portReservations[String(port)]) {
-      throw new Error(`Port already reserved: ${port}`);
-    }
     await assertPortAvailable(port, host);
-    state.portReservations[String(port)] = {
-      port,
-      host,
-      owner,
-      purpose: input.purpose || "manual",
-      updatedAt: new Date().toISOString()
-    };
-    saveState(config, state);
-    return state.portReservations[String(port)];
+    return updateState(config, (state) => {
+      if (state.portReservations[String(port)]) {
+        throw new Error(`Port already reserved: ${port}`);
+      }
+      state.portReservations[String(port)] = {
+        port,
+        host,
+        owner,
+        purpose: input.purpose || "manual",
+        updatedAt: new Date().toISOString()
+      };
+      return state.portReservations[String(port)];
+    });
   }
 
   function releasePort(port) {
     const parsed = parsePort(port);
-    const state = loadState(config);
-    const existing = state.portReservations[String(parsed)];
-    if (!existing) {
-      throw new Error(`Port is not reserved: ${parsed}`);
-    }
-    delete state.portReservations[String(parsed)];
-    saveState(config, state);
-    return existing;
+    return updateState(config, (state) => {
+      const existing = state.portReservations[String(parsed)];
+      if (!existing) {
+        throw new Error(`Port is not reserved: ${parsed}`);
+      }
+      delete state.portReservations[String(parsed)];
+      return existing;
+    });
   }
 
   function listResourcesTypesCommand() {
