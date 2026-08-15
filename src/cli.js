@@ -258,6 +258,7 @@ Output:
 Environment:
   LDEV_HOME                      State/config root, defaults to ~/.local/share/ldev
   LDEV_ENV_FILE                  Optional service defaults file, defaults to $LDEV_HOME/service.env
+  LDEV_DB                        SQLite state DB, defaults to $LDEV_HOME/state.sqlite
   LDEV_HOST_SUFFIX               Default routing suffix, defaults to ldev.localhost
   LDEV_API_PORT                  REST API port, defaults to 3377
   LDEV_TRAEFIK_HTTP_PORT         Traefik HTTP entrypoint, defaults to 8080

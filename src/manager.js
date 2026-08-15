@@ -10,10 +10,13 @@ const { writeTraefikFiles } = require("./traefik");
 const { loadResourceTypes, runHook, writeDefaultPluginConfig } = require("./plugins");
 const { writeDefaultPiholeConfig } = require("./plugins/pihole");
 const {
+  listActiveLeases,
+  requestLease,
+  returnLease
+} = require("./resource-store");
+const {
   listResources: listResourceItems,
-  listResourceTypes,
-  requestResource: leaseResource,
-  returnResource: releaseResource
+  listResourceTypes
 } = require("./resources");
 
 function createManager(config = resolveConfig()) {
@@ -216,27 +219,19 @@ function createManager(config = resolveConfig()) {
   }
 
   function listResourcesTypesCommand() {
-    const state = loadState(config);
-    return listResourceTypes(loadResourceTypes(config), state.resourceLeases);
+    return listResourceTypes(loadResourceTypes(config), listActiveLeases(config));
   }
 
   function listResources(input = {}) {
-    const state = loadState(config);
-    return listResourceItems(loadResourceTypes(config), state.resourceLeases, input.type);
+    return listResourceItems(loadResourceTypes(config), listActiveLeases(config), input.type);
   }
 
   function requestResource(input) {
-    const state = loadState(config);
-    const lease = leaseResource(loadResourceTypes(config), state.resourceLeases, input);
-    saveState(config, state);
-    return lease;
+    return requestLease(config, loadResourceTypes(config), input);
   }
 
   function returnResource(input) {
-    const state = loadState(config);
-    const lease = releaseResource(state.resourceLeases, input);
-    saveState(config, state);
-    return lease;
+    return returnLease(config, input);
   }
 
   function initPluginConfig() {

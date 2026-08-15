@@ -37,6 +37,25 @@ function ldevJson(home, args) {
   return JSON.parse(output);
 }
 
+function ldevJsonAsync(home, args) {
+  return new Promise((resolve, reject) => {
+    childProcess.execFile(LDEV_BIN, ["--json", ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        LDEV_HOME: home,
+        LDEV_TRUST_CERT: "0"
+      }
+    }, (error, stdout, stderr) => {
+      if (error) {
+        reject(new Error(stderr || stdout || error.message));
+        return;
+      }
+      resolve(JSON.parse(stdout));
+    });
+  });
+}
+
 test("e2e: CLI resource request and return are idempotent", () => {
   const home = createHome();
 
@@ -84,4 +103,42 @@ test("e2e: CLI resource request and return are idempotent", () => {
   assert.equal(returned.resourceLease.id, first.resourceLease.id);
   assert.equal(returnedAgain.resourceLease.id, first.resourceLease.id);
   assert.equal(returnedAgain.resourceLease.alreadyReturned, true);
+});
+
+test("e2e: concurrent CLI resource draws serialize through SQLite", async () => {
+  const home = createHome();
+
+  const [first, second] = await Promise.all([
+    ldevJsonAsync(home, [
+      "resource",
+      "request",
+      "vonage-number",
+      "--mode",
+      "draw",
+      "--request-key",
+      "agent-a:sms-test",
+      "--owner",
+      "agent-a",
+      "--purpose",
+      "sms-test"
+    ]),
+    ldevJsonAsync(home, [
+      "resource",
+      "request",
+      "vonage-number",
+      "--mode",
+      "draw",
+      "--request-key",
+      "agent-a:sms-test",
+      "--owner",
+      "agent-a",
+      "--purpose",
+      "sms-test"
+    ])
+  ]);
+  const types = ldevJson(home, ["resource", "types"]);
+
+  assert.equal(first.resourceLease.id, second.resourceLease.id);
+  assert.equal(types.resourceTypes[0].leased, 1);
+  assert.equal(types.resourceTypes[0].available, 1);
 });

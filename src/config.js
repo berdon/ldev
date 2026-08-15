@@ -33,6 +33,7 @@ function resolveConfig(env = process.env) {
     root,
     serviceEnvPath: env.LDEV_ENV_FILE || path.join(root, "service.env"),
     statePath: env.LDEV_STATE || path.join(root, "state.json"),
+    databasePath: env.LDEV_DB || path.join(root, "state.sqlite"),
     pidPath: env.LDEV_TRAEFIK_PID || path.join(root, "traefik", "traefik.pid"),
     traefikLogPath:
       env.LDEV_TRAEFIK_LOG || path.join(root, "traefik", "traefik.log"),
@@ -69,6 +70,7 @@ function ensureDirectories(config) {
   for (const filePath of [
     config.serviceEnvPath,
     config.statePath,
+    config.databasePath,
     config.pidPath,
     config.traefikLogPath,
     config.traefikDynamicPath,

@@ -195,6 +195,12 @@ same item. Resource requests and returns are idempotent so automation can retry
 after interrupted runs. Draw requests reuse the same lease for the same type,
 owner, and purpose by default; pass distinct `--request-key` values when the
 same owner intentionally needs multiple resources from the same pool.
+Runtime resource leases are stored in SQLite at `$LDEV_HOME/state.sqlite`
+(`LDEV_DB` overrides the path). On first access, active leases from the legacy
+JSON state file are migrated into SQLite. Requests run inside SQLite
+`BEGIN IMMEDIATE` transactions with uniqueness constraints on active resources
+and active request keys, so concurrent agents serialize through the database
+instead of racing the JSON state file.
 
 ### Traefik
 
@@ -562,6 +568,7 @@ Environment variables:
 | `LDEV_HOME` | `~/.local/share/ldev` | State and generated file root. |
 | `LDEV_ENV_FILE` | `$LDEV_HOME/service.env` | Optional service defaults file loaded by CLI, REST API, and MCP entrypoints. |
 | `LDEV_STATE` | `$LDEV_HOME/state.json` | Registry state file. |
+| `LDEV_DB` | `$LDEV_HOME/state.sqlite` | SQLite database for resource leases and future runtime state. |
 | `LDEV_BIND_HOST` | `127.0.0.1` | REST API bind host. |
 | `LDEV_API_PORT` | `3377` | REST API port. |
 | `LDEV_HOST_SUFFIX` | `ldev.localhost` | Default routed host suffix. |

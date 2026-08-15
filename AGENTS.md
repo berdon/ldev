@@ -217,6 +217,11 @@ Use `--mode specific --id <resource-id>` when the task requires a known item.
 Resource requests and returns are idempotent. Use a stable `--request-key` for
 retryable draw requests, and use different keys only when the same owner
 intentionally needs multiple resources from the same pool.
+Runtime resource leases are stored in SQLite at `$LDEV_HOME/state.sqlite`
+(`LDEV_DB` overrides the path). The first resource operation migrates active
+legacy JSON leases into SQLite. Resource mutations use SQLite transactions and
+active-lease uniqueness constraints, so concurrent agents should call `ldev`
+normally instead of adding an external lock file.
 
 ## REST API
 
