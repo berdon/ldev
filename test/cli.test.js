@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { formatPretty, parseGlobalOptions, shellQuote } = require("../src/cli");
+const { formatPretty, helpText, parseGlobalOptions, shellQuote } = require("../src/cli");
 
 test("formats thing lists as a readable table", () => {
   const output = formatPretty(
@@ -52,6 +52,14 @@ test("formats resource type lists", () => {
 
   assert.match(output, /Type\s+Modes\s+Available\s+Leased\s+Total/);
   assert.match(output, /vonage-number\s+draw,specific\s+1\s+1\s+2/);
+});
+
+test("documents stable resource owner ids", () => {
+  const output = helpText();
+
+  assert.match(output, /--owner is required and must be a stable caller id/);
+  assert.match(output, /agent id/);
+  assert.match(output, /generate one locally, store it, and reuse it/);
 });
 
 test("quotes installer paths for shell execution", () => {

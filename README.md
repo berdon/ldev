@@ -191,10 +191,13 @@ ldev resource return --lease 'vonage-number:+15551230001:...'
 Draw requests choose an available item from the pool/bag according to the
 resource type's draw strategy. Specific requests require `--id` and claim only
 that named item. While a resource is leased, another caller cannot lease that
-same item. Resource requests and returns are idempotent so automation can retry
-after interrupted runs. Draw requests reuse the same lease for the same type,
-owner, and purpose by default; pass distinct `--request-key` values when the
-same owner intentionally needs multiple resources from the same pool.
+same item. `--owner` is required and must identify the caller consistently:
+agents should use their agent id, or generate a local id once, store it in their
+own workspace/state, and reuse it for every `ldev` resource request. Resource
+requests and returns are idempotent so automation can retry after interrupted
+runs. Draw requests reuse the same lease for the same type, owner, and purpose
+by default; pass distinct `--request-key` values when the same owner
+intentionally needs multiple resources from the same pool.
 Runtime resource leases are stored in SQLite at `$LDEV_HOME/state.sqlite`
 (`LDEV_DB` overrides the path). On first access, active leases from the legacy
 `$LDEV_HOME/state.json` file are migrated into SQLite if that file exists.
@@ -280,6 +283,11 @@ ldev traefik down
 
 The old flat command names such as `ldev add`, `ldev list`, `ldev up`, and
 `ldev reserve-port` remain as compatibility aliases.
+
+For resource requests, `--owner` must be a stable caller id. Agents should pass
+their agent id when one exists; otherwise they should generate a local id, store
+it in their own state, and reuse it so retries, returns, and audits keep mapping
+to the same caller.
 
 ## REST API
 
@@ -367,8 +375,9 @@ Agent guidance:
 - reserve or register ports before starting local servers
 - prefer `ldev thing add <name> --port <port>` for new services
 - use `ldev thing update <name>` when moving a service to a new port or routed host
-- use `ldev resource request <type> --mode draw --request-key <stable-key> --owner <agent>` before consuming a shared finite resource
-- use `ldev resource request <type> --mode specific --id <resource-id> --owner <agent>` when a task needs a known resource
+- use `ldev resource request <type> --mode draw --request-key <stable-key> --owner <agent-id>` before consuming a shared finite resource
+- use `ldev resource request <type> --mode specific --id <resource-id> --owner <agent-id>` when a task needs a known resource
+- generate and store a local owner id when no agent id is available, then reuse it for all resource requests
 - use `--allow-in-use` only when adopting an already-running process
 - do not edit generated Traefik files directly
 - use `ldev thing list` or `ldev_list_things` before choosing a port

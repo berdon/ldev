@@ -195,7 +195,11 @@ function parseOptions(args) {
 }
 
 function printHelp() {
-  console.log(`ldev - local dev environment manager
+  console.log(helpText());
+}
+
+function helpText() {
+  return `ldev - local dev environment manager
 
 Usage:
   ldev [--json] <command> [options]
@@ -230,6 +234,8 @@ Commands:
 
   resource request <type> --owner <owner> [--mode draw|specific] [--id <resource-id>] [--request-key key] [--purpose text]
       Lease a resource by drawing from a pool/bag or by requesting a specific id.
+      --owner is required and must be a stable caller id, such as an agent id.
+      Agents without a platform id should generate one locally, store it, and reuse it.
 
   resource return --lease <lease-id>
   resource return --type <type> --id <resource-id>
@@ -278,7 +284,7 @@ Examples:
   ldev thing add app --port 5173
   ldev port reserve --port 3000 --owner docs --purpose vite-dev-server
   ldev resource request vonage-number --mode draw --request-key agent-a:sms-test --owner agent-a --purpose sms-test
-  ldev --json thing list`);
+  ldev --json thing list`;
 }
 
 function createOutput({ json = false, stream = process.stdout } = {}) {
@@ -449,6 +455,7 @@ function formatTable(rows, columns) {
 module.exports = {
   createOutput,
   formatPretty,
+  helpText,
   main,
   parseGlobalOptions,
   parseOptions,

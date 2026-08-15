@@ -214,9 +214,12 @@ bin/ldev resource return --lease 'vonage-number:+15551230001:...'
 
 Use `--mode draw` for a pool/bag allocation where any available item works.
 Use `--mode specific --id <resource-id>` when the task requires a known item.
-Resource requests and returns are idempotent. Use a stable `--request-key` for
-retryable draw requests, and use different keys only when the same owner
-intentionally needs multiple resources from the same pool.
+`--owner` is required and must be a stable caller id. Agents should use their
+agent id when one exists; otherwise generate a local id, store it in the
+agent's own workspace/state, and reuse it for every resource request. Resource
+requests and returns are idempotent. Use a stable `--request-key` for retryable
+draw requests, and use different keys only when the same owner intentionally
+needs multiple resources from the same pool.
 Runtime resource leases are stored in SQLite at `$LDEV_HOME/state.sqlite`
 (`LDEV_DB` overrides the path). The first resource operation migrates active
 legacy JSON leases into SQLite. Resource mutations use SQLite transactions and
@@ -347,8 +350,9 @@ If a plugin hook fails, `ldev` rolls back registry state and Traefik config.
 - Do not claim a port only in notes; reserve it through `ldev`.
 - Prefer `ldev thing add <name> --port <port>` before starting a new service.
 - Use `ldev thing update <name>` when moving a service to a new port or routed host.
-- Use `ldev resource request <type> --mode draw --request-key <stable-key> --owner <agent>` before consuming any available finite shared resource.
-- Use `ldev resource request <type> --mode specific --id <resource-id> --owner <agent>` before consuming a known finite shared resource.
+- Use `ldev resource request <type> --mode draw --request-key <stable-key> --owner <agent-id>` before consuming any available finite shared resource.
+- Use `ldev resource request <type> --mode specific --id <resource-id> --owner <agent-id>` before consuming a known finite shared resource.
+- Generate and store a local owner id when no agent id is available, then reuse it for all resource requests.
 - Use `--allow-in-use` only when adopting a service that is already running.
 - Keep thing names lowercase DNS labels, such as `macro360`, `mcs`, or
   `agent-demo`.
